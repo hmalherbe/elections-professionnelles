@@ -12,6 +12,7 @@ import { runImport } from "../services/imports.js";
 import { parseEmargementsJson } from "../parsers/emargements.js";
 import { loadWorkbook, rowsAsObjects } from "../lib/xlsx.js";
 import { spelcAcademies, isSmsPlannedFor } from "../services/reference.js";
+import { identityKeys } from "../services/fuzzyMatching.js";
 import { getTestContactSettings } from "../services/settings.js";
 import { getSpelcSettings, updateSpelcSettings } from "../services/spelcSettings.js";
 import { buildLogoHtml, buildBannerHtml, buildSocialLinksHtml, type SocialLinks } from "../lib/socialLinks.js";
@@ -274,6 +275,7 @@ export interface Recipient {
 interface EmargementIdentityRow {
   nom_norm: string;
   prenom_norm: string;
+  nom_naissance_norm: string | null;
   votant: number;
   scrutin_type: string | null;
   affectation: string | null;
@@ -292,34 +294,49 @@ function loadEmargementIdentities(spelc: string, importIds: number[]): Emargemen
   const placeholders = importIds.map(() => "?").join(",");
   return db
     .prepare(
-      `SELECT nom_norm, prenom_norm, votant, scrutin_type, affectation, degre FROM emargements WHERE spelc = ? AND import_id IN (${placeholders})`
+      `SELECT nom_norm, prenom_norm, nom_naissance_norm, votant, scrutin_type, affectation, degre FROM emargements WHERE spelc = ? AND import_id IN (${placeholders})`
     )
     .all(spelc, ...importIds) as EmargementIdentityRow[];
 }
 
-/** Index "nom_norm|prenom_norm" -> vote agrégé (votant si AU MOINS une ligne
- * votante, dernier scrutin_type/affectation/degre non nul (ou non
- * INDETERMINE pour degre) rencontré) — équivalent du
- * MAX(el.votant)/MAX(el.scrutin_type) GROUP BY de l'ancienne requête SQL. */
+/**
+ * Index identité -> vote agrégé (votant si AU MOINS une ligne votante,
+ * dernier scrutin_type/affectation/degre non nul (ou non INDETERMINE pour
+ * degre) rencontré) — équivalent du MAX(el.votant)/MAX(el.scrutin_type)
+ * GROUP BY de l'ancienne requête SQL.
+ *
+ * Chaque ligne est indexée sous TOUTES ses clés d'identité (nom ET, si
+ * renseigné, nom de naissance, tiret/espace confondus — voir
+ * services/fuzzyMatching.ts identityKeys), pas seulement "nom_norm|
+ * prenom_norm" : sinon un électeur présent sous son nom de naissance dans
+ * l'émargement alors que l'adhérent est déclaré sous son nom d'usage (ou
+ * l'inverse) n'était jamais retrouvé par lookup() ci-dessous, bien que
+ * listUnmatchedAdherents() (onglet Adhérents) et adherentExistsClause()
+ * (statistiques "inscrits") le reconnaissent tous deux comme un match —
+ * constaté en conditions réelles (écart entre "inscrits" et "adhérents à
+ * relancer" sur un Spelc avec plusieurs cas de nom de naissance).
+ */
 function indexEmargements(
   rows: EmargementIdentityRow[]
 ): Map<string, { votant: number; scrutinType: string | null; affectation: string | null; degre: string | null }> {
   const map = new Map<string, { votant: number; scrutinType: string | null; affectation: string | null; degre: string | null }>();
   for (const r of rows) {
-    const key = `${r.nom_norm}|${r.prenom_norm}`;
-    const existing = map.get(key);
+    const keys = identityKeys(r.nom_norm, r.nom_naissance_norm, r.prenom_norm);
+    const existing = keys.map((k) => map.get(k)).find((v) => v);
     if (existing) {
       if (r.votant) existing.votant = 1;
       if (r.scrutin_type) existing.scrutinType = r.scrutin_type;
       if (r.affectation) existing.affectation = r.affectation;
       if (r.degre && r.degre !== "INDETERMINE") existing.degre = r.degre;
+      for (const k of keys) map.set(k, existing);
     } else {
-      map.set(key, {
+      const entry = {
         votant: r.votant ? 1 : 0,
         scrutinType: r.scrutin_type ?? null,
         affectation: r.affectation ?? null,
         degre: r.degre && r.degre !== "INDETERMINE" ? r.degre : null,
-      });
+      };
+      for (const k of keys) map.set(k, entry);
     }
   }
   return map;
@@ -371,8 +388,17 @@ export function matchedAdherentsAsOf(spelc: string, cutoffIso: string): Recipien
 
 function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], nationalImportIds: number[]): Recipient[] {
   const adherentRows = db
-    .prepare("SELECT id, nom, prenom, mail, mobile, nom_norm, prenom_norm FROM adherents WHERE spelc = ?")
-    .all(spelc) as { id: number; nom: string; prenom: string; mail: string | null; mobile: string | null; nom_norm: string; prenom_norm: string }[];
+    .prepare("SELECT id, nom, prenom, mail, mobile, nom_norm, prenom_norm, nom_naissance_norm FROM adherents WHERE spelc = ?")
+    .all(spelc) as {
+    id: number;
+    nom: string;
+    prenom: string;
+    mail: string | null;
+    mobile: string | null;
+    nom_norm: string;
+    prenom_norm: string;
+    nom_naissance_norm: string | null;
+  }[];
   if (adherentRows.length === 0) return [];
 
   // Rattachées à l'identité (nom/prénom normalisés) de l'adhérent, pas à un
@@ -396,11 +422,13 @@ function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], n
   const nationalIndex = indexEmargements(loadEmargementIdentities(spelc, nationalImportIds));
 
   function lookup(
-    a: { nom_norm: string; prenom_norm: string },
+    a: { nom_norm: string; prenom_norm: string; nom_naissance_norm: string | null },
     index: Map<string, { votant: number; scrutinType: string | null; affectation: string | null; degre: string | null }>
   ) {
-    const exact = index.get(`${a.nom_norm}|${a.prenom_norm}`);
-    if (exact) return exact;
+    for (const key of identityKeys(a.nom_norm, a.nom_naissance_norm, a.prenom_norm)) {
+      const exact = index.get(key);
+      if (exact) return exact;
+    }
     for (const candidate of fuzzyByIdentity.get(`${a.nom_norm}|${a.prenom_norm}`) ?? []) {
       const viaFuzzy = index.get(`${candidate.nom_norm}|${candidate.prenom_norm}`);
       if (viaFuzzy) return viaFuzzy;
