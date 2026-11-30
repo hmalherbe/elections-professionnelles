@@ -21,9 +21,8 @@ function addSyntheseRows(sheet: ExcelJS.Worksheet, label: string, stats: Scrutin
 
 /**
  * Classeur Excel du détail par établissement de l'onglet "Scrutin" (bouton
- * "Export Excel") : une ligne de synthèse globale par scrutin ("le CCM" et
- * "la CCM"), puis — pour le seul scrutin actuellement filtré (`typeScrutin`,
- * toujours l'un des deux dans l'interface, jamais "les deux à la fois") —
+ * "Export Excel") : pour le seul scrutin actuellement filtré (`typeScrutin`,
+ * toujours l'un des deux dans l'interface, jamais "les deux à la fois"),
  * une ligne d'en-tête par établissement (niveau 0) suivie d'une ligne par
  * électeur de CET établissement (niveau 1, repliable via le plan Excel
  * natif — "+"/"-" dans la marge) : même hiérarchie établissement ->
@@ -31,15 +30,12 @@ function addSyntheseRows(sheet: ExcelJS.Worksheet, label: string, stats: Scrutin
  * appliqués en amont par scrutinDetail() (établissement, statut du vote) —
  * jamais les deux scrutins côte à côte comme l'ancienne version du fichier,
  * qui n'avait plus de sens une fois un seul scrutin choisi dans les filtres.
+ * Second onglet "Synthèse" : les chiffres globaux des deux scrutins, pour
+ * référence — volontairement après le détail, qui est le contenu principal
+ * attendu à l'ouverture du fichier.
  */
 export function buildScrutinDetailWorkbook(data: ScrutinDetailResult, typeScrutin: ScrutinCode): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-
-  const syntheseSheet = wb.addWorksheet("Synthèse");
-  syntheseSheet.columns = [{ width: 42 }, { width: 16 }];
-  addSyntheseRows(syntheseSheet, SCRUTINS[0].label, data.global.scrutin1);
-  syntheseSheet.addRow([]);
-  addSyntheseRows(syntheseSheet, SCRUTINS[1].label, data.global.scrutin2);
 
   const sheet = wb.addWorksheet("Détail par établissement", {
     properties: { outlineLevelRow: 1, outlineProperties: { summaryBelow: false, summaryRight: false } },
@@ -86,6 +82,12 @@ export function buildScrutinDetailWorkbook(data: ScrutinDetailResult, typeScruti
       detailRow.font = { name: "Arial" };
     }
   }
+
+  const syntheseSheet = wb.addWorksheet("Synthèse");
+  syntheseSheet.columns = [{ width: 42 }, { width: 16 }];
+  addSyntheseRows(syntheseSheet, SCRUTINS[0].label, data.global.scrutin1);
+  syntheseSheet.addRow([]);
+  addSyntheseRows(syntheseSheet, SCRUTINS[1].label, data.global.scrutin2);
 
   return wb;
 }
