@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db } from "../db/index.js";
 import { requireAuth } from "../middleware/auth.js";
+import { identityKeys } from "../services/fuzzyMatching.js";
 import { renderTemplate, buildIfTestCases, type TemplateFields } from "../lib/template.js";
 import { wrapEmailHtml } from "../lib/emailLayout.js";
 import { sendBrevoEmails, fetchAccountInfo, getBrevoApiKey } from "../services/brevo.js";
@@ -70,28 +71,109 @@ interface Recipient {
   scrutin2Votant: number;
 }
 
+/** Un seul émargement (nom/prénom déjà normalisés) d'un des deux scrutins. */
+interface EmargementIdentityRow {
+  nom_norm: string;
+  prenom_norm: string;
+  votant: number;
+}
+
+/** Index identité (voir services/fuzzyMatching.ts identityKeys, tiret/espace
+ * confondus) -> votant agrégé (1 si AU MOINS une ligne votante). Chaque ligne
+ * est indexée sous toutes ses clés d'identité, pas seulement "nom_norm|
+ * prenom_norm" exact. */
+function indexEmargements(rows: EmargementIdentityRow[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    for (const key of identityKeys(r.nom_norm, r.prenom_norm)) {
+      map.set(key, Math.max(map.get(key) ?? 0, r.votant ? 1 : 0));
+    }
+  }
+  return map;
+}
+
 /**
  * Adhérents croisés par nom/prénom avec les émargements des 2 scrutins
  * nationaux agricoles — nécessaire pour les champs de modèle
  * scrutin1_non_votant / scrutin2_non_votant.
+ *
+ * Fait en mémoire via identityKeys() (tiret/espace confondus) plutôt que
+ * par une jointure SQL sur une égalité stricte nom_norm/prenom_norm : cette
+ * dernière ratait un adhérent dont le nom diffère d'une variante
+ * tiret/espace de celui de l'émargement (ex. adhérent "SOUSSI-OUADA",
+ * émargement "SOUSSI OUADA"), alors que ce même cas est déjà reconnu comme
+ * "retrouvé" par le panneau "adhérents non retrouvés" et par les
+ * statistiques de participation (isExactlyMatched/electeurMatchesAdherent,
+ * services/fuzzyMatching.ts) — jamais relancé sans jamais être signalé non
+ * plus comme "à rapprocher manuellement" (voir le bug équivalent, déjà
+ * corrigé côté application éducation nationale, pour le nom de naissance).
+ * Applique aussi les rapprochements approximatifs déjà validés par l'admin
+ * (adherent_fuzzy_matches), jamais pris en compte par l'ancienne jointure.
  */
 function matchedAdherents(): Recipient[] {
   const id1 = currentImportId("scrutin1");
   const id2 = currentImportId("scrutin2");
   if (id1 == null && id2 == null) return [];
-  return db
+
+  const adherentRows = db.prepare("SELECT nom, prenom, mail, nom_norm, prenom_norm FROM adherents").all() as {
+    nom: string;
+    prenom: string;
+    mail: string | null;
+    nom_norm: string;
+    prenom_norm: string;
+  }[];
+  if (adherentRows.length === 0) return [];
+
+  const fuzzyByIdentity = new Map<string, { nom_norm: string; prenom_norm: string }[]>();
+  const fuzzyRows = db
     .prepare(
-      `SELECT a.nom, a.prenom, a.mail,
-              MAX(CASE WHEN e1.id IS NOT NULL THEN 1 ELSE 0 END) AS scrutin1Matched,
-              MAX(COALESCE(e1.votant, 0)) AS scrutin1Votant,
-              MAX(CASE WHEN e2.id IS NOT NULL THEN 1 ELSE 0 END) AS scrutin2Matched,
-              MAX(COALESCE(e2.votant, 0)) AS scrutin2Votant
-       FROM adherents a
-       LEFT JOIN emargements e1 ON e1.nom_norm = a.nom_norm AND e1.prenom_norm = a.prenom_norm AND e1.import_id = ?
-       LEFT JOIN emargements e2 ON e2.nom_norm = a.nom_norm AND e2.prenom_norm = a.prenom_norm AND e2.import_id = ?
-       GROUP BY a.id`
+      `SELECT adherent_nom_norm, adherent_prenom_norm, candidate_nom_norm, candidate_prenom_norm FROM adherent_fuzzy_matches
+       WHERE status = 'valide'`
     )
-    .all(id1, id2) as Recipient[];
+    .all() as { adherent_nom_norm: string; adherent_prenom_norm: string; candidate_nom_norm: string; candidate_prenom_norm: string }[];
+  for (const r of fuzzyRows) {
+    const key = `${r.adherent_nom_norm}|${r.adherent_prenom_norm}`;
+    const arr = fuzzyByIdentity.get(key) ?? [];
+    arr.push({ nom_norm: r.candidate_nom_norm, prenom_norm: r.candidate_prenom_norm });
+    fuzzyByIdentity.set(key, arr);
+  }
+
+  function emargementsFor(importId: number | null): EmargementIdentityRow[] {
+    if (importId == null) return [];
+    return db
+      .prepare("SELECT nom_norm, prenom_norm, votant FROM emargements WHERE import_id = ?")
+      .all(importId) as EmargementIdentityRow[];
+  }
+  const index1 = indexEmargements(emargementsFor(id1));
+  const index2 = indexEmargements(emargementsFor(id2));
+
+  function lookup(a: { nom_norm: string; prenom_norm: string }, index: Map<string, number>): number | null {
+    for (const key of identityKeys(a.nom_norm, a.prenom_norm)) {
+      const votant = index.get(key);
+      if (votant !== undefined) return votant;
+    }
+    for (const candidate of fuzzyByIdentity.get(`${a.nom_norm}|${a.prenom_norm}`) ?? []) {
+      for (const key of identityKeys(candidate.nom_norm, candidate.prenom_norm)) {
+        const votant = index.get(key);
+        if (votant !== undefined) return votant;
+      }
+    }
+    return null;
+  }
+
+  return adherentRows.map((a) => {
+    const votant1 = lookup(a, index1);
+    const votant2 = lookup(a, index2);
+    return {
+      nom: a.nom,
+      prenom: a.prenom,
+      mail: a.mail,
+      scrutin1Matched: votant1 !== null ? 1 : 0,
+      scrutin1Votant: votant1 ?? 0,
+      scrutin2Matched: votant2 !== null ? 1 : 0,
+      scrutin2Votant: votant2 ?? 0,
+    };
+  });
 }
 
 /** Logo du Spelc fédéral (champ {{logo_spelc}}), image fixe (backend/assets),
