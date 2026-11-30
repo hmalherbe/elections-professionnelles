@@ -599,6 +599,7 @@ function RelancesPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [testMsg, setTestMsg] = useState<string | null>(null);
   const [testBusy, setTestBusy] = useState(false);
+  const [confirmSendMail, setConfirmSendMail] = useState(false);
 
   const [mailRows, setMailRows] = useState<MailSeriesPoint[]>([]);
   const [trackingRows, setTrackingRows] = useState<RelanceTrackingRow[]>([]);
@@ -681,6 +682,22 @@ function RelancesPanel() {
       setTestBusy(false);
       reloadTracking();
       refreshCredits();
+    }
+  }
+
+  async function sendMailCampaign() {
+    try {
+      await api.put("/brevo/templates/email", template);
+      const res = await api.post<{ sent: number; errors: number; total: number }>("/brevo/campaigns/email", {
+        tag: campagneTag,
+        testMode,
+        testLimit,
+      });
+      setMessage(`Mails : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.`);
+      reloadTracking();
+      refreshCredits();
+    } catch (err) {
+      setMessage((err as Error).message);
     }
   }
 
@@ -879,6 +896,31 @@ function RelancesPanel() {
         </Modal>
       )}
 
+      {confirmSendMail && (
+        <Modal title="Confirmer l'envoi des mails" onClose={() => setConfirmSendMail(false)}>
+          <p className="text-sm text-slate-700">
+            Vous vous apprêtez à envoyer {preview?.recipients ?? "?"} mail(s). Confirmez-vous l'envoi ?
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => setConfirmSendMail(false)}
+            >
+              Non
+            </button>
+            <button
+              className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+              onClick={() => {
+                setConfirmSendMail(false);
+                sendMailCampaign();
+              }}
+            >
+              Oui
+            </button>
+          </div>
+        </Modal>
+      )}
+
       <Card title="Envoyer une campagne de relance" subtitle="Ciblage : adhérents non-votants à au moins un des 2 scrutins.">
         <div className="flex flex-wrap items-end gap-3">
           <div>
@@ -927,21 +969,7 @@ function RelancesPanel() {
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
             className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
-            onClick={async () => {
-              try {
-                await api.put("/brevo/templates/email", template);
-                const res = await api.post<{ sent: number; errors: number; total: number }>("/brevo/campaigns/email", {
-                  tag: campagneTag,
-                  testMode,
-                  testLimit,
-                });
-                setMessage(`Mails : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.`);
-                reloadTracking();
-                refreshCredits();
-              } catch (err) {
-                setMessage((err as Error).message);
-              }
-            }}
+            onClick={() => setConfirmSendMail(true)}
           >
             Envoyer les mails
           </button>

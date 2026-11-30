@@ -611,6 +611,8 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
   const [testSmsBusy, setTestSmsBusy] = useState(false);
   const [sendMailBusy, setSendMailBusy] = useState(false);
   const [sendSmsBusy, setSendSmsBusy] = useState(false);
+  const [confirmSendMail, setConfirmSendMail] = useState(false);
+  const [confirmSendSms, setConfirmSendSms] = useState(false);
   const [trackingRows, setTrackingRows] = useState<RelanceTrackingRow[]>([]);
   const [trackingLoadedAt, setTrackingLoadedAt] = useState<Date | null>(null);
   const [trackingChecking, setTrackingChecking] = useState(false);
@@ -763,6 +765,53 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
       reloadTracking();
       refreshCredits();
       refreshSmsQuota();
+    }
+  }
+
+  async function sendMailCampaign() {
+    setSendMailBusy(true);
+    try {
+      // La campagne est envoyée avec le modèle enregistré en base (pas
+      // avec le contenu affiché à l'écran) : on l'enregistre d'abord pour
+      // que ce qui vient d'être saisi soit bien pris en compte.
+      await api.put("/brevo/templates/email", { spelc, ...emailTemplate });
+      const res = await api.post<{ sent: number; errors: number; alreadySent: number; total: number }>(
+        "/brevo/campaigns/email",
+        {}
+      );
+      setMessage(
+        `Mails : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.` +
+          (res.alreadySent > 0 ? ` ${res.alreadySent} déjà relancé(s) aujourd'hui, ignoré(s).` : "")
+      );
+      reloadTracking();
+      refreshCredits();
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setSendMailBusy(false);
+    }
+  }
+
+  async function sendSmsCampaign() {
+    setSendSmsBusy(true);
+    try {
+      await api.put("/brevo/templates/sms", { spelc, body: smsTemplate.body });
+      const res = await api.post<{ sent: number; errors: number; alreadySent: number; total: number; quotaReached: boolean }>(
+        "/brevo/campaigns/sms",
+        {}
+      );
+      setMessage(
+        `SMS : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.` +
+          (res.alreadySent > 0 ? ` ${res.alreadySent} déjà relancé(s) aujourd'hui, ignoré(s).` : "") +
+          (res.quotaReached ? " Plafond de crédits SMS atteint en cours d'envoi : campagne interrompue." : "")
+      );
+      reloadTracking();
+      refreshCredits();
+      refreshSmsQuota();
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setSendSmsBusy(false);
     }
   }
 
@@ -1156,6 +1205,56 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
         </Modal>
       )}
 
+      {confirmSendMail && (
+        <Modal title="Confirmer l'envoi des mails" onClose={() => setConfirmSendMail(false)}>
+          <p className="text-sm text-slate-700">
+            Vous vous apprêtez à envoyer {preview?.mailRecipients ?? "?"} mail(s). Confirmez-vous l'envoi ?
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => setConfirmSendMail(false)}
+            >
+              Non
+            </button>
+            <button
+              className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+              onClick={() => {
+                setConfirmSendMail(false);
+                sendMailCampaign();
+              }}
+            >
+              Oui
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {confirmSendSms && (
+        <Modal title="Confirmer l'envoi des SMS" onClose={() => setConfirmSendSms(false)}>
+          <p className="text-sm text-slate-700">
+            Vous vous apprêtez à envoyer {preview?.smsRecipients ?? "?"} SMS. Confirmez-vous l'envoi ?
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => setConfirmSendSms(false)}
+            >
+              Non
+            </button>
+            <button
+              className="rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+              onClick={() => {
+                setConfirmSendSms(false);
+                sendSmsCampaign();
+              }}
+            >
+              Oui
+            </button>
+          </div>
+        </Modal>
+      )}
+
       <Card
         title="Envoyer une campagne de relance"
         subtitle="Ciblage : adhérents non-votants au scrutin local. Le tag de campagne est généré automatiquement (relance-mail-AAAA-MM-JJ-<Spelc> / relance-SMS-AAAA-MM-JJ-<Spelc>)."
@@ -1212,29 +1311,7 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
           <button
             className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
             disabled={sendMailBusy}
-            onClick={async () => {
-              setSendMailBusy(true);
-              try {
-                // La campagne est envoyée avec le modèle enregistré en base (pas
-                // avec le contenu affiché à l'écran) : on l'enregistre d'abord pour
-                // que ce qui vient d'être saisi soit bien pris en compte.
-                await api.put("/brevo/templates/email", { spelc, ...emailTemplate });
-                const res = await api.post<{ sent: number; errors: number; alreadySent: number; total: number }>(
-                  "/brevo/campaigns/email",
-                  {}
-                );
-                setMessage(
-                  `Mails : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.` +
-                    (res.alreadySent > 0 ? ` ${res.alreadySent} déjà relancé(s) aujourd'hui, ignoré(s).` : "")
-                );
-                reloadTracking();
-                refreshCredits();
-              } catch (err) {
-                setMessage((err as Error).message);
-              } finally {
-                setSendMailBusy(false);
-              }
-            }}
+            onClick={() => setConfirmSendMail(true)}
           >
             {sendMailBusy ? "Envoi…" : "Envoyer les mails"}
           </button>
@@ -1248,28 +1325,7 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
           <button
             className="rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-60"
             disabled={sendSmsBusy || Boolean(smsQuota?.reached)}
-            onClick={async () => {
-              setSendSmsBusy(true);
-              try {
-                await api.put("/brevo/templates/sms", { spelc, body: smsTemplate.body });
-                const res = await api.post<{ sent: number; errors: number; alreadySent: number; total: number; quotaReached: boolean }>(
-                  "/brevo/campaigns/sms",
-                  {}
-                );
-                setMessage(
-                  `SMS : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.` +
-                    (res.alreadySent > 0 ? ` ${res.alreadySent} déjà relancé(s) aujourd'hui, ignoré(s).` : "") +
-                    (res.quotaReached ? " Plafond de crédits SMS atteint en cours d'envoi : campagne interrompue." : "")
-                );
-                reloadTracking();
-                refreshCredits();
-                refreshSmsQuota();
-              } catch (err) {
-                setMessage((err as Error).message);
-              } finally {
-                setSendSmsBusy(false);
-              }
-            }}
+            onClick={() => setConfirmSendSms(true)}
           >
             {sendSmsBusy ? "Envoi…" : "Envoyer les SMS"}
           </button>
