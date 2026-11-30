@@ -52,13 +52,34 @@ router.post("/users", requireFullAdmin, (req, res) => {
   }
 });
 
-/** Un administrateur ne peut pas supprimer son propre compte, pour ne jamais se retrouver sans accès. */
+/**
+ * Un administrateur ne peut pas supprimer son propre compte, pour ne jamais
+ * se retrouver sans accès. Un compte qui a déjà importé un fichier, déposé
+ * des adhérents, validé/rejeté un rapprochement approximatif ou envoyé une
+ * relance est référencé par imported_by/uploaded_by/reviewed_by/
+ * owner_user_id dans d'autres tables (clé étrangère vers users, sans
+ * cascade) : supprimer l'utilisateur sans y toucher d'abord viole cette
+ * contrainte (erreur 500 — même bug que celui corrigé côté application
+ * éducation nationale, constaté en conditions réelles sur un compte ayant
+ * déjà revu un rapprochement). On détache donc ces historiques du compte
+ * avant de le supprimer : à NULL pour les tables où la colonne l'autorise,
+ * réattribués à l'admin qui effectue la suppression pour
+ * relance_tracking.owner_user_id (NOT NULL).
+ */
 router.delete("/users/:id", requireFullAdmin, (req, res) => {
-  if (Number(req.params.id) === req.user!.id) {
+  const targetId = Number(req.params.id);
+  if (targetId === req.user!.id) {
     res.status(400).json({ error: "Impossible de supprimer son propre compte." });
     return;
   }
-  db.prepare("DELETE FROM users WHERE id = ?").run(req.params.id);
+  const tx = db.transaction(() => {
+    db.prepare("UPDATE imports SET imported_by = NULL WHERE imported_by = ?").run(targetId);
+    db.prepare("UPDATE adherents SET uploaded_by = NULL WHERE uploaded_by = ?").run(targetId);
+    db.prepare("UPDATE adherent_fuzzy_matches SET reviewed_by = NULL WHERE reviewed_by = ?").run(targetId);
+    db.prepare("UPDATE relance_tracking SET owner_user_id = ? WHERE owner_user_id = ?").run(req.user!.id, targetId);
+    db.prepare("DELETE FROM users WHERE id = ?").run(targetId);
+  });
+  tx();
   res.status(204).end();
 });
 

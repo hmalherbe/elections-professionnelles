@@ -120,15 +120,18 @@ router.put("/users/:id", (req, res) => {
 
 /**
  * Supprime un compte admin Spelc/académique. Un compte qui a déjà importé
- * un fichier, déposé un document ou envoyé une relance est référencé par
- * imported_by/uploaded_by/created_by/owner_user_id dans d'autres tables
- * (clé étrangère vers users, sans cascade) : supprimer l'utilisateur sans y
- * toucher d'abord violerait cette contrainte et échouerait silencieusement
- * côté client (DELETE jamais appelé en pratique avant ce correctif, mais le
- * bouton "Supprimer" ne montrait aucune erreur). On détache donc ces
- * historiques du compte avant de le supprimer : à NULL pour les tables où
- * la colonne l'autorise, réattribués à l'admin général qui effectue la
- * suppression pour relance_tracking.owner_user_id (NOT NULL).
+ * un fichier, déposé un document, envoyé une relance ou validé/rejeté un
+ * rapprochement approximatif (onglet Adhérents) est référencé par
+ * imported_by/uploaded_by/created_by/owner_user_id/reviewed_by dans
+ * d'autres tables (clé étrangère vers users, sans cascade) : supprimer
+ * l'utilisateur sans y toucher d'abord viole cette contrainte — erreur 500
+ * ("Erreur interne du serveur") constatée en conditions réelles sur un
+ * compte ayant déjà revu des rapprochements (adherent_fuzzy_matches.
+ * reviewed_by, oublié dans une première version de ce correctif). On
+ * détache donc ces historiques du compte avant de le supprimer : à NULL
+ * pour les tables où la colonne l'autorise, réattribués à l'admin général
+ * qui effectue la suppression pour relance_tracking.owner_user_id (NOT
+ * NULL).
  */
 router.delete("/users/:id", (req, res) => {
   const targetId = Number(req.params.id);
@@ -137,6 +140,12 @@ router.delete("/users/:id", (req, res) => {
     db.prepare("UPDATE adherents SET uploaded_by = NULL WHERE uploaded_by = ?").run(targetId);
     db.prepare("UPDATE documents SET uploaded_by = NULL WHERE uploaded_by = ?").run(targetId);
     db.prepare("UPDATE document_folders SET created_by = NULL WHERE created_by = ?").run(targetId);
+    // Oubliée des détachements ci-dessus (reviewed_by n'a pas de ON DELETE) :
+    // un utilisateur ayant déjà validé/rejeté au moins un rapprochement
+    // approximatif (onglet Adhérents) faisait échouer la suppression sur la
+    // contrainte de clé étrangère (erreur 500, "BLANDIN SEBASTIEN" / Haute-
+    // Normandie — constaté en conditions réelles).
+    db.prepare("UPDATE adherent_fuzzy_matches SET reviewed_by = NULL WHERE reviewed_by = ?").run(targetId);
     db.prepare("UPDATE relance_tracking SET owner_user_id = ? WHERE owner_user_id = ?").run(req.user!.id, targetId);
     db.prepare("DELETE FROM users WHERE id = ? AND role != 'admin_general'").run(targetId);
   });
