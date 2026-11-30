@@ -2139,7 +2139,7 @@ function AdherentsImportStatusPanel() {
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
             <th className="py-1.5 pr-4">Spelc</th>
-            <th className="py-1.5 pr-4 text-right">Adhérents</th>
+            <th className="py-1.5 pr-4 text-right">Adhérents importés</th>
             <th className="py-1.5 pr-4 text-right">Adhérents à relancer</th>
             <th className="py-1.5 pr-4">Dernier import</th>
             <th className="py-1.5"></th>
