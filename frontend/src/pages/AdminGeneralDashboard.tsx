@@ -2122,6 +2122,7 @@ function AdherentsImportStatusPanel() {
 
   const sansImport = rows.filter((r) => r.nbAdherents === 0);
   const avecImport = rows.filter((r) => r.nbAdherents > 0);
+  const totalAdherents = rows.reduce((s, r) => s + r.nbAdherents, 0);
 
   return (
     <Card
@@ -2158,6 +2159,14 @@ function AdherentsImportStatusPanel() {
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr className="border-t border-slate-200 font-medium text-slate-700">
+            <td className="py-1.5 pr-4">Total</td>
+            <td className="py-1.5 pr-4 text-right">{totalAdherents.toLocaleString("fr-FR")}</td>
+            <td className="py-1.5 pr-4"></td>
+            <td className="py-1.5"></td>
+          </tr>
+        </tfoot>
       </table>
     </Card>
   );
