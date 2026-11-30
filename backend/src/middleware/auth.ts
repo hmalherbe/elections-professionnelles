@@ -28,6 +28,22 @@ export function signToken(user: AuthUser): string {
   return jwt.sign(user, JWT_SECRET, { expiresIn: "12h" });
 }
 
+/**
+ * Même vérification que requireAuth, mais sans jamais écrire de réponse ni
+ * appeler next() — pour un usage hors pipeline de routage normal (le
+ * middleware global de mode maintenance, index.ts, a besoin de savoir si la
+ * requête vient de l'admin général avant même que le routeur concerné,
+ * et son éventuel requireAuth, ne s'exécute).
+ */
+export function tryVerifyToken(authorizationHeader: string | undefined): AuthUser | null {
+  if (!authorizationHeader?.startsWith("Bearer ")) return null;
+  try {
+    return jwt.verify(authorizationHeader.slice(7), JWT_SECRET) as AuthUser;
+  } catch {
+    return null;
+  }
+}
+
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {

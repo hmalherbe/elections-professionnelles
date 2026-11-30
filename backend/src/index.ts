@@ -24,6 +24,8 @@ import documentsRoutes from "./routes/documents.js";
 import documentFoldersRoutes from "./routes/documentFolders.js";
 import unsubscribeRoutes from "./routes/unsubscribe.js";
 import { APP_MODE } from "./lib/appMode.js";
+import { isSiteDisabled } from "./services/settings.js";
+import { tryVerifyToken } from "./middleware/auth.js";
 
 migrate();
 
@@ -33,8 +35,37 @@ app.use(express.json({ limit: "5mb" }));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-// Public — aucune donnée sensible, juste un nom de mode.
-app.get("/api/config", (_req, res) => res.json({ mode: APP_MODE }));
+// Public — aucune donnée sensible, juste un nom de mode (et l'état du mode maintenance, voir ci-dessous).
+app.get("/api/config", (_req, res) => res.json({ mode: APP_MODE, siteDisabled: isSiteDisabled() }));
+
+/**
+ * Mode maintenance (bouton "Disponibilité du site", admin général) : une
+ * fois activé, toute requête est refusée (503) sauf pour l'admin général
+ * (seul à pouvoir le réactiver) et les quelques routes qui doivent rester
+ * joignables même site coupé : santé, config (pour que l'interface sache
+ * afficher l'écran de maintenance), authentification (pour que l'admin
+ * général puisse se connecter), et la désinscription des relances — un lien
+ * déjà envoyé par mail/SMS doit continuer à fonctionner, obligation légale
+ * jamais suspendue par une maintenance technique.
+ */
+const MAINTENANCE_ALLOWED_PREFIXES = ["/api/health", "/api/config", "/api/auth", "/api/u"];
+app.use((req, res, next) => {
+  if (!isSiteDisabled()) {
+    next();
+    return;
+  }
+  const allowed = MAINTENANCE_ALLOWED_PREFIXES.some((p) => req.path === p || req.path.startsWith(`${p}/`));
+  if (allowed) {
+    next();
+    return;
+  }
+  const user = tryVerifyToken(req.headers.authorization);
+  if (user?.role === "admin_general") {
+    next();
+    return;
+  }
+  res.status(503).json({ error: "Le site est actuellement indisponible (maintenance en cours).", maintenance: true });
+});
 
 /**
  * Verrou côté serveur du mode "relance-only" : au-delà du masquage des

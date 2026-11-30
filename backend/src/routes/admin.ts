@@ -13,7 +13,7 @@ import {
   listParticipationSimul,
   clearDeptCache,
 } from "../services/reference.js";
-import { getTestContactSettings, setSetting } from "../services/settings.js";
+import { getTestContactSettings, setSetting, isSiteDisabled, setSiteDisabled } from "../services/settings.js";
 import { isBrevoApiKeyConfigured, maskedBrevoApiKey, saveBrevoApiKey } from "../services/brevo.js";
 import { getFuzzyMatchThreshold, setFuzzyMatchThreshold } from "../services/fuzzyMatching.js";
 import { listAllRelanceTracking, refreshPendingRelanceTracking, getRelanceDailyStatsAll } from "../services/relanceTracking.js";
@@ -413,6 +413,26 @@ router.get("/adherents-import-status", (_req, res) => {
     )
     .all();
   res.json({ rows });
+});
+
+/**
+ * Mode maintenance : coupe l'accès au site pour tous les rôles sauf l'admin
+ * général (voir index.ts pour l'application effective du blocage, et
+ * services/settings.ts pour le détail). GET pour afficher l'état actuel du
+ * bouton dans l'onglet Paramètres, POST pour le faire basculer.
+ */
+router.get("/site-status", (_req, res) => {
+  res.json({ disabled: isSiteDisabled() });
+});
+
+router.post("/site-status", (req, res) => {
+  const { disabled } = req.body ?? {};
+  if (typeof disabled !== "boolean") {
+    res.status(400).json({ error: "disabled (booléen) est requis." });
+    return;
+  }
+  setSiteDisabled(disabled);
+  res.json({ disabled });
 });
 
 /**

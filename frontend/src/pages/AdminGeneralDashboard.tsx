@@ -182,7 +182,68 @@ function ParametresPanel() {
       <DesinscriptionsPanel />
       <ReinitialiserRelancesPanel />
       <ReinitialiserPanel />
+      <DisponibiliteSitePanel />
     </div>
+  );
+}
+
+/**
+ * Bascule le mode maintenance (voir backend/src/index.ts) : une fois activé,
+ * toute requête API échoue (503) pour tous les rôles sauf l'admin général —
+ * qui reste seul à pouvoir le désactiver, y compris si l'activation a été
+ * faite depuis un autre poste/session.
+ */
+function DisponibiliteSitePanel() {
+  const [disabled, setDisabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  function refresh() {
+    api.get<{ disabled: boolean }>("/admin/site-status").then((r) => setDisabled(r.disabled));
+  }
+  useEffect(refresh, []);
+
+  async function toggle() {
+    const next = !disabled;
+    if (next && !confirm("Rendre le site indisponible pour tous les rôles sauf l'admin général ?")) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api.post<{ disabled: boolean }>("/admin/site-status", { disabled: next });
+      setDisabled(res.disabled);
+      setMessage(res.disabled ? "Site rendu indisponible." : "Site de nouveau disponible pour tous les rôles.");
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card
+      title="Disponibilité du site"
+      subtitle="Coupe l'accès à tous les rôles (académique, Spelc) pendant une intervention, sans jamais bloquer l'admin général ni le lien de désinscription des relances déjà envoyées."
+    >
+      <div className="flex items-center gap-3">
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+            disabled ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"
+          }`}
+        >
+          {disabled ? "Indisponible pour les autres rôles" : "Disponible pour tous"}
+        </span>
+        <button
+          disabled={busy}
+          onClick={toggle}
+          className={`rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-60 ${
+            disabled ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"
+          }`}
+        >
+          {busy ? "…" : disabled ? "Rendre le site disponible" : "Rendre le site indisponible"}
+        </button>
+      </div>
+      {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
+    </Card>
   );
 }
 

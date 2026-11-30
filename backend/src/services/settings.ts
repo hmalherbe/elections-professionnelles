@@ -25,3 +25,20 @@ export function getTestContactSettings(): TestContactSettings {
     testMobile: getSetting("test_mobile"),
   };
 }
+
+/**
+ * Mode maintenance (admin général, onglet Paramètres) : quand actif, toutes
+ * les requêtes API sont refusées (503) sauf pour l'admin général lui-même
+ * et quelques routes toujours publiques (santé, config, authentification,
+ * désinscription — voir index.ts) — permet de couper l'accès au site pour
+ * tous les autres rôles le temps d'une intervention, sans jamais bloquer
+ * l'admin général qui a activé le mode, ni le lien de désinscription
+ * (obligation légale, jamais suspendue).
+ */
+export function isSiteDisabled(): boolean {
+  return getSetting("site_disabled") === "1";
+}
+
+export function setSiteDisabled(disabled: boolean): void {
+  setSetting("site_disabled", disabled ? "1" : "0");
+}
