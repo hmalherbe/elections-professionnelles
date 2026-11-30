@@ -81,21 +81,26 @@ export interface ElecteursAcademiquesResult {
  * attendant l'ouverture des vrais portails académiques (décembre) : chaque
  * électeur est replacé dans son académie via le département déjà résolu à
  * l'import national, puis affecté à un degré via le nom de son
- * établissement. Remplace entièrement le jeu précédent à chaque appel.
+ * établissement. Remplace entièrement le jeu précédent à chaque appel —
+ * ou, si `academies` est fourni, seulement celui de ces académies-là (les
+ * autres gardent leur jeu existant intact, par exemple pour ne pas rafraîchir
+ * inutilement des académies déjà à jour quand seules certaines d'entre elles
+ * viennent d'être ajoutées au référentiel).
  */
-export function buildElecteursAcademiques(importedBy: number | null): ElecteursAcademiquesResult {
+export function buildElecteursAcademiques(importedBy: number | null, academies?: string[]): ElecteursAcademiquesResult {
   const [nationalImportId] = currentImportIds("national", null);
   if (!nationalImportId) {
     throw new Error("Aucun import national CCMMEP disponible : importez-le d'abord.");
   }
 
+  const scopeClause = academies && academies.length > 0 ? ` AND academie IN (${academies.map(() => "?").join(",")})` : "";
   const rows = db
     .prepare(
       `SELECT nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, date_emargement, corps, affectation,
               departement, spelc, reference_bulletin, votant, academie
-       FROM emargements WHERE import_id = ? AND academie IS NOT NULL`
+       FROM emargements WHERE import_id = ? AND academie IS NOT NULL${scopeClause}`
     )
-    .all(nationalImportId) as NationalRow[];
+    .all(nationalImportId, ...(academies ?? [])) as NationalRow[];
 
   const skippedRow = db
     .prepare(`SELECT COUNT(*) AS c FROM emargements WHERE import_id = ? AND academie IS NULL`)
@@ -127,7 +132,7 @@ export function buildElecteursAcademiques(importedBy: number | null): ElecteursA
   const perAcademie = new Map<string, { degre1D: number; degre2D: number }>();
 
   const tx = db.transaction(() => {
-    deleteElecteursAcademiques();
+    deleteElecteursAcademiques(academies);
     for (const [key, items] of grouped) {
       const [academie, degre] = key.split("|") as [string, "1D" | "2D"];
       const scrutins = getAcademieScrutins(academie);
@@ -172,10 +177,18 @@ export function buildElecteursAcademiques(importedBy: number | null): ElecteursA
   };
 }
 
-export function deleteElecteursAcademiques(): { importsDeleted: number; emargementsDeleted: number } {
+/**
+ * Supprime le jeu d'électeurs académiques simulés — toutes académies, ou,
+ * si `academies` est fourni, seulement celui de ces académies-là (les autres
+ * ne sont pas touchées).
+ */
+export function deleteElecteursAcademiques(academies?: string[]): { importsDeleted: number; emargementsDeleted: number } {
+  const scopeClause = academies && academies.length > 0 ? ` AND academie IN (${academies.map(() => "?").join(",")})` : "";
   const emargementsRow = db
-    .prepare(`SELECT COUNT(*) AS c FROM emargements WHERE import_id IN (SELECT id FROM imports WHERE is_simulation = 1)`)
-    .get() as { c: number };
-  const result = db.prepare(`DELETE FROM imports WHERE is_simulation = 1`).run();
+    .prepare(
+      `SELECT COUNT(*) AS c FROM emargements WHERE import_id IN (SELECT id FROM imports WHERE is_simulation = 1${scopeClause})`
+    )
+    .get(...(academies ?? [])) as { c: number };
+  const result = db.prepare(`DELETE FROM imports WHERE is_simulation = 1${scopeClause}`).run(...(academies ?? []));
   return { importsDeleted: result.changes, emargementsDeleted: emargementsRow.c };
 }
