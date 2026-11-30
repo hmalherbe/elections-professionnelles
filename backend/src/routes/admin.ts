@@ -20,6 +20,7 @@ import { listAllRelanceTracking, refreshPendingRelanceTracking, getRelanceDailyS
 import { importUsersFromFile } from "../services/userImport.js";
 import { resetImportedData } from "../services/imports.js";
 import { getAdminStatsAvancees } from "../services/adminStats.js";
+import { matchedAdherents, needsRelance } from "./brevo.js";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
@@ -420,8 +421,15 @@ router.get("/adherents-import-status", (_req, res) => {
        GROUP BY rs.spelc
        ORDER BY rs.spelc`
     )
-    .all();
-  res.json({ rows });
+    .all() as { spelc: string; nbAdherents: number; derniereMaj: string | null }[];
+  // Même calcul que la carte "Adhérents à relancer" du tableau de bord
+  // Spelc (voir routes/brevo.ts#restantARelancer) : adhérents retrouvés
+  // dans les émargements (local ou national) et pas encore votants.
+  const withRelance = rows.map((r) => ({
+    ...r,
+    aRelancer: r.nbAdherents === 0 ? 0 : matchedAdherents(r.spelc).filter(needsRelance).length,
+  }));
+  res.json({ rows: withRelance });
 });
 
 /**
