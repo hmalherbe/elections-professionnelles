@@ -51,8 +51,9 @@ router.get("/scrutin-detail", (req, res) => {
 });
 
 router.get("/scrutin-detail/export", async (req, res) => {
-  const data = scrutinDetail(parseScrutinDetailFilter(req));
-  const wb = buildScrutinDetailWorkbook(data);
+  const filter = parseScrutinDetailFilter(req);
+  const data = scrutinDetail(filter);
+  const wb = buildScrutinDetailWorkbook(data, filter.typeScrutin ?? "scrutin1");
 
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="detail-scrutin.xlsx"`);

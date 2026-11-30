@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import type { ScrutinDetailResult, ScrutinStats } from "../services/stats.js";
-import { SCRUTINS } from "./scrutins.js";
+import { SCRUTINS, scrutinLabel, type ScrutinCode } from "./scrutins.js";
 
 function addSyntheseRows(sheet: ExcelJS.Worksheet, label: string, stats: ScrutinStats): void {
   const rows: [string, string | number][] = [
@@ -22,12 +22,17 @@ function addSyntheseRows(sheet: ExcelJS.Worksheet, label: string, stats: Scrutin
 /**
  * Classeur Excel du détail par établissement de l'onglet "Scrutin" (bouton
  * "Export Excel") : une ligne de synthèse globale par scrutin ("le CCM" et
- * "la CCM"), puis une ligne d'en-tête par établissement (niveau 0) suivie
- * d'une ligne par électeur (niveau 1, repliable via le plan Excel natif —
- * "+"/"-" dans la marge), avec un statut et un émargement par scrutin —
- * même hiérarchie établissement -> électeur que le tableau de l'application.
+ * "la CCM"), puis — pour le seul scrutin actuellement filtré (`typeScrutin`,
+ * toujours l'un des deux dans l'interface, jamais "les deux à la fois") —
+ * une ligne d'en-tête par établissement (niveau 0) suivie d'une ligne par
+ * électeur de CET établissement (niveau 1, repliable via le plan Excel
+ * natif — "+"/"-" dans la marge) : même hiérarchie établissement ->
+ * électeurs que le tableau de l'application, et mêmes filtres déjà
+ * appliqués en amont par scrutinDetail() (établissement, statut du vote) —
+ * jamais les deux scrutins côte à côte comme l'ancienne version du fichier,
+ * qui n'avait plus de sens une fois un seul scrutin choisi dans les filtres.
  */
-export function buildScrutinDetailWorkbook(data: ScrutinDetailResult): ExcelJS.Workbook {
+export function buildScrutinDetailWorkbook(data: ScrutinDetailResult, typeScrutin: ScrutinCode): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
 
   const syntheseSheet = wb.addWorksheet("Synthèse");
@@ -41,22 +46,13 @@ export function buildScrutinDetailWorkbook(data: ScrutinDetailResult): ExcelJS.W
     views: [{ state: "frozen", ySplit: 1 }],
   });
 
-  const headers = ["Établissement", "Nom", "Prénom", "Statut (le CCM)", "Émargement (le CCM)", "Statut (la CCM)", "Émargement (la CCM)", "Adhérent"];
+  const headers = ["Établissement", "Nom", "Prénom", "Scrutin", "Statut", "Émargement", "Adhérent"];
   const headerRow = sheet.addRow(headers);
   headerRow.font = { name: "Arial", bold: true };
   headerRow.eachCell((cell) => {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
   });
-  sheet.columns = [
-    { width: 42 },
-    { width: 22 },
-    { width: 18 },
-    { width: 14 },
-    { width: 20 },
-    { width: 14 },
-    { width: 20 },
-    { width: 12 },
-  ];
+  sheet.columns = [{ width: 42 }, { width: 22 }, { width: 18 }, { width: 34 }, { width: 14 }, { width: 20 }, { width: 12 }];
 
   function statutLabel(e: { votant: number } | null): string {
     return e == null ? "Non inscrit" : e.votant ? "Votant" : "Non votant";
@@ -65,22 +61,25 @@ export function buildScrutinDetailWorkbook(data: ScrutinDetailResult): ExcelJS.W
     return e?.dateEmargement ? new Date(e.dateEmargement).toLocaleString("fr-FR") : "";
   }
 
+  const label = scrutinLabel(typeScrutin);
+
   for (const group of data.etablissements) {
+    const stats = typeScrutin === "scrutin2" ? group.scrutin2 : group.scrutin1;
     const etabRow = sheet.addRow([
-      `${group.etablissement} (le CCM : ${(group.scrutin1.taux * 100).toFixed(1)} % — la CCM : ${(group.scrutin2.taux * 100).toFixed(1)} %)`,
+      `${group.etablissement} (${(stats.taux * 100).toFixed(1)} %, ${group.rows.length} électeur${group.rows.length > 1 ? "s" : ""})`,
     ]);
     etabRow.font = { name: "Arial", bold: true };
     etabRow.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
 
     for (const r of group.rows) {
+      const entry = typeScrutin === "scrutin2" ? r.scrutin2 : r.scrutin1;
       const detailRow = sheet.addRow([
         "",
         r.nom,
         r.prenom,
-        statutLabel(r.scrutin1),
-        emargementLabel(r.scrutin1),
-        statutLabel(r.scrutin2),
-        emargementLabel(r.scrutin2),
+        label,
+        statutLabel(entry),
+        emargementLabel(entry),
         r.isAdherent ? "Adhérent" : "Non adhérent",
       ]);
       detailRow.outlineLevel = 1;
