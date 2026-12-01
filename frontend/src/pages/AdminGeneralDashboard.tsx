@@ -90,13 +90,18 @@ function ParametresPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [threshold, setThreshold] = useState(1);
   const [thresholdMsg, setThresholdMsg] = useState<string | null>(null);
+  const [smsSender, setSmsSender] = useState<string | null>(null);
+  const [smsSenderInput, setSmsSenderInput] = useState("");
+  const [smsSenderMsg, setSmsSenderMsg] = useState<string | null>(null);
 
   function refresh() {
     api
-      .get<{ configured: boolean; maskedKey: string | null }>("/admin/brevo-settings")
+      .get<{ configured: boolean; maskedKey: string | null; smsSender: string | null }>("/admin/brevo-settings")
       .then((r) => {
         setConfigured(r.configured);
         setMaskedKey(r.maskedKey);
+        setSmsSender(r.smsSender);
+        setSmsSenderInput(r.smsSender ?? "");
       });
     api.get<{ threshold: number }>("/admin/fuzzy-threshold").then((r) => setThreshold(r.threshold));
   }
@@ -111,6 +116,20 @@ function ParametresPanel() {
       refresh();
     } catch (err) {
       setMessage((err as Error).message);
+    }
+  }
+
+  async function saveSmsSender() {
+    setSmsSenderMsg(null);
+    try {
+      const r = await api.put<{ smsSender: string | null }>("/admin/brevo-settings", {
+        smsSender: smsSenderInput.replace(/[^A-Za-z0-9]/g, "").slice(0, 11),
+      });
+      setSmsSender(r.smsSender);
+      setSmsSenderInput(r.smsSender ?? "");
+      setSmsSenderMsg("Sender ID enregistré.");
+    } catch (err) {
+      setSmsSenderMsg((err as Error).message);
     }
   }
 
@@ -151,6 +170,34 @@ function ParametresPanel() {
           </button>
         </div>
         {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
+      </Card>
+
+      <Card
+        title="Expéditeur SMS (sender ID)"
+        subtitle={
+          (smsSender ? `Configuré ("${smsSender}"). ` : "Non configuré — aucune campagne SMS ne peut partir. ") +
+          "Unique, partagé par tous les Spelcs. Doit correspondre EXACTEMENT à un sender ID alphanumérique préenregistré et validé dans les réglages « SMS Sender ID » du compte Brevo (exigence de conformité pour la France) — sans quoi les envois sont bloqués."
+        }
+      >
+        <div className="flex gap-2">
+          <input
+            type="text"
+            maxLength={11}
+            placeholder="Ex. SpelcFrance"
+            className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={smsSenderInput}
+            onChange={(e) => setSmsSenderInput(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 11))}
+          />
+          <button
+            disabled={!smsSenderInput}
+            className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+            onClick={saveSmsSender}
+          >
+            Enregistrer
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-slate-400">11 caractères max, lettres et chiffres uniquement, au moins une lettre.</p>
+        {smsSenderMsg && <p className="mt-2 text-sm text-slate-600">{smsSenderMsg}</p>}
       </Card>
 
       <Card

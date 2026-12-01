@@ -14,7 +14,8 @@ import {
   clearDeptCache,
 } from "../services/reference.js";
 import { getTestContactSettings, setSetting, isSiteDisabled, setSiteDisabled } from "../services/settings.js";
-import { isBrevoApiKeyConfigured, maskedBrevoApiKey, saveBrevoApiKey } from "../services/brevo.js";
+import { isBrevoApiKeyConfigured, maskedBrevoApiKey, saveBrevoApiKey, getGlobalSmsSender, setGlobalSmsSender } from "../services/brevo.js";
+import { isValidSmsSender } from "../lib/smsSender.js";
 import { getFuzzyMatchThreshold, setFuzzyMatchThreshold } from "../services/fuzzyMatching.js";
 import { listAllRelanceTracking, refreshPendingRelanceTracking, getRelanceDailyStatsAll } from "../services/relanceTracking.js";
 import { importUsersFromFile } from "../services/userImport.js";
@@ -301,22 +302,27 @@ router.put("/test-settings", (req, res) => {
  * compte admin Spelc comme auparavant.
  */
 router.get("/brevo-settings", (_req, res) => {
-  res.json({ configured: isBrevoApiKeyConfigured(), maskedKey: maskedBrevoApiKey() });
+  res.json({ configured: isBrevoApiKeyConfigured(), maskedKey: maskedBrevoApiKey(), smsSender: getGlobalSmsSender() });
 });
 
 router.put("/brevo-settings", (req, res) => {
-  const { apiKey } = req.body ?? {};
+  const { apiKey, smsSender } = req.body ?? {};
   // Un espace ou retour à la ligne collé par erreur avec la clé (fréquent en
   // copier-coller depuis le tableau de bord Brevo) la rend invalide sans
   // qu'aucun message ne le laisse deviner : on l'écarte à la saisie plutôt
   // que de forcer l'admin à le repérer lui-même dans un champ masqué.
   const trimmedKey = typeof apiKey === "string" ? apiKey.trim() : "";
-  if (!trimmedKey) {
-    res.status(400).json({ error: "apiKey requise." });
+  if (smsSender !== undefined && (typeof smsSender !== "string" || !isValidSmsSender(smsSender))) {
+    res.status(400).json({ error: "Sender ID invalide (11 caractères max, lettres et chiffres uniquement, au moins une lettre)." });
     return;
   }
-  saveBrevoApiKey(trimmedKey);
-  res.json({ configured: true, maskedKey: maskedBrevoApiKey() });
+  if (!trimmedKey && smsSender === undefined) {
+    res.status(400).json({ error: "apiKey ou smsSender requis." });
+    return;
+  }
+  if (trimmedKey) saveBrevoApiKey(trimmedKey);
+  if (smsSender !== undefined) setGlobalSmsSender(smsSender);
+  res.json({ configured: isBrevoApiKeyConfigured(), maskedKey: maskedBrevoApiKey(), smsSender: getGlobalSmsSender() });
 });
 
 /**

@@ -516,21 +516,6 @@ export function findMailCredits(plan: BrevoPlanEntry[] | null): number | null {
   return plan?.find((p) => !p.type.toLowerCase().includes("sms"))?.credits ?? null;
 }
 
-/** Miroir de lib/smsSender.ts côté backend : "Spelc" + le nom du Spelc (sans
- * accents ni espaces, non autorisés dans un expéditeur SMS alphanumérique),
- * tronqué à 11 caractères — la limite Brevo. */
-function suggestSmsSender(spelcName: string): string {
-  const clean = spelcName
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^A-Za-z0-9]/g, "");
-  return `Spelc${clean}`.slice(0, 11);
-}
-
-function sanitizeSmsSenderInput(value: string): string {
-  return value.replace(/[^A-Za-z0-9]/g, "").slice(0, 11);
-}
-
 /**
  * Popup générique (fond semi-transparent, fermeture au clic dehors ou sur ✕)
  * — aperçu mail/SMS ci-dessous. `wide` pour l'aperçu mail : le corps du mail
@@ -598,11 +583,9 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
     socialLinks: SocialLinks;
     testEmail: string | null;
     testMobile: string | null;
-    smsSender: string | null;
-  }>({ socialLinks: {}, testEmail: null, testMobile: null, smsSender: null });
+  }>({ socialLinks: {}, testEmail: null, testMobile: null });
   const [ownTestEmail, setOwnTestEmail] = useState("");
   const [ownTestMobile, setOwnTestMobile] = useState("");
-  const [ownSmsSender, setOwnSmsSender] = useState("");
   const [ownTestSaved, setOwnTestSaved] = useState<string | null>(null);
   const [testMailMsg, setTestMailMsg] = useState<string | null>(null);
   const [testSmsMsg, setTestSmsMsg] = useState<string | null>(null);
@@ -711,13 +694,11 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
         socialLinks: SocialLinks;
         testEmail: string | null;
         testMobile: string | null;
-        smsSender: string | null;
       }>(`/brevo/spelc-settings${qs({ spelc })}`)
       .then((r) => {
         setSpelcSettings(r);
         setOwnTestEmail(r.testEmail ?? "");
         setOwnTestMobile(r.testMobile ?? "");
-        setOwnSmsSender(r.smsSender ?? suggestSmsSender(spelc));
       });
   }
   useEffect(refreshAll, [spelc]);
@@ -901,10 +882,10 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
       )}
 
       <Card
-        title="Mail / mobile de test & expéditeur SMS de ce Spelc"
-        subtitle={relanceOnly ? undefined : "Mail/mobile de test prioritaires sur le réglage global de l'admin général (laisser vide pour l'utiliser). L'expéditeur SMS est celui affiché comme « De » chez le destinataire."}
+        title="Mail / mobile de test de ce Spelc"
+        subtitle={relanceOnly ? undefined : "Mail/mobile de test prioritaires sur le réglage global de l'admin général (laisser vide pour l'utiliser)."}
       >
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-medium text-slate-500">Mail de test</label>
             <input
@@ -925,26 +906,12 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
               onChange={(e) => setOwnTestMobile(e.target.value)}
             />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-500">Expéditeur SMS</label>
-            <input
-              type="text"
-              maxLength={11}
-              placeholder={suggestSmsSender(spelc)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-              value={ownSmsSender}
-              onChange={(e) => setOwnSmsSender(sanitizeSmsSenderInput(e.target.value))}
-            />
-            <p className="mt-1 text-xs text-slate-400">11 caractères max, lettres et chiffres uniquement (norme SMS).</p>
-          </div>
         </div>
         <button
           className="mt-2 rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
           onClick={async () => {
-            const smsSender = ownSmsSender || suggestSmsSender(spelc);
-            await api.put("/brevo/spelc-settings", { spelc, testEmail: ownTestEmail, testMobile: ownTestMobile, smsSender });
-            setSpelcSettings((s) => ({ ...s, testEmail: ownTestEmail, testMobile: ownTestMobile, smsSender }));
-            setOwnSmsSender(smsSender);
+            await api.put("/brevo/spelc-settings", { spelc, testEmail: ownTestEmail, testMobile: ownTestMobile });
+            setSpelcSettings((s) => ({ ...s, testEmail: ownTestEmail, testMobile: ownTestMobile }));
             setOwnTestSaved("Enregistré.");
             setTimeout(() => setOwnTestSaved(null), 2000);
           }}

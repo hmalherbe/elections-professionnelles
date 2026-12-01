@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidSmsSender, suggestSmsSender } from "../smsSender.js";
+import { isValidSmsSender } from "../smsSender.js";
 
 describe("isValidSmsSender", () => {
   it("accepte un nom alphanumérique de 11 caractères ou moins", () => {
@@ -23,26 +23,5 @@ describe("isValidSmsSender", () => {
 
   it("rejette une chaîne vide", () => {
     expect(isValidSmsSender("")).toBe(false);
-  });
-});
-
-describe("suggestSmsSender", () => {
-  it("préfixe le nom du Spelc par 'Spelc'", () => {
-    expect(suggestSmsSender("Paris")).toBe("SpelcParis");
-  });
-
-  it("tronque à 11 caractères", () => {
-    expect(suggestSmsSender("Guadeloupe")).toBe("SpelcGuadel");
-    expect(suggestSmsSender("Guadeloupe").length).toBe(11);
-  });
-
-  it("retire les accents et espaces", () => {
-    expect(suggestSmsSender("Côte d'Azur")).toBe("SpelcCotedA");
-  });
-
-  it("produit toujours un résultat valide pour isValidSmsSender", () => {
-    for (const name of ["Paris", "Guadeloupe", "Côte d'Azur", "Centre-Poitou-Charente"]) {
-      expect(isValidSmsSender(suggestSmsSender(name))).toBe(true);
-    }
   });
 });

@@ -26,6 +26,22 @@ export function getBrevoApiKey(): string | null {
   return encrypted ? decrypt(encrypted) : null;
 }
 
+/**
+ * Sender ID SMS unique, partagé par tous les Spelcs — comme la clé API
+ * ci-dessus, réglé une seule fois par l'admin général (onglet "Paramètres")
+ * plutôt qu'un sender différent par Spelc (spelc_settings.sms_sender,
+ * désormais inutilisé) : la France exige qu'un sender ID alphanumérique soit
+ * préenregistré/validé dans le compte Brevo pour chaque valeur envoyée — un
+ * sender par Spelc aurait demandé d'en enregistrer autant côté Brevo.
+ */
+export function getGlobalSmsSender(): string | null {
+  return getSetting("sms_sender");
+}
+
+export function setGlobalSmsSender(sender: string): void {
+  setSetting("sms_sender", sender);
+}
+
 interface SendEmailPayload {
   apiKey: string;
   to: { email: string; name?: string }[];

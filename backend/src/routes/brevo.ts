@@ -6,7 +6,7 @@ import dayjs from "dayjs";
 import { requireAuth, requireRole, canAccessSpelc } from "../middleware/auth.js";
 import { renderTemplate, buildIfTestCases, type TemplateFields } from "../lib/template.js";
 import { wrapEmailHtml, ensureSiteLink } from "../lib/emailLayout.js";
-import { sendBrevoEmails, sendBrevoSms, fetchAccountInfo, getBrevoApiKey, sleep } from "../services/brevo.js";
+import { sendBrevoEmails, sendBrevoSms, fetchAccountInfo, getBrevoApiKey, getGlobalSmsSender, sleep } from "../services/brevo.js";
 import { currentImportIds, currentImportIdsAsOf } from "../services/stats.js";
 import { runImport } from "../services/imports.js";
 import { parseEmargementsJson } from "../parsers/emargements.js";
@@ -28,7 +28,6 @@ import {
   getSmsSeriesByScope,
 } from "../services/relanceTracking.js";
 import { normalizeFrenchMobile } from "../lib/phone.js";
-import { isValidSmsSender, suggestSmsSender } from "../lib/smsSender.js";
 import { isRelanceOnly } from "../lib/appMode.js";
 import { smsQuotaStatus } from "../services/smsQuota.js";
 import { smsSegmentCount, analyzeSmsEncoding } from "../lib/smsSegments.js";
@@ -229,18 +228,11 @@ router.get("/spelc-settings", requireRole("admin_spelc", "admin_general"), (req,
 router.put("/spelc-settings", requireRole("admin_spelc", "admin_general"), (req, res) => {
   const spelc = (req.body?.spelc as string) || req.user!.spelc || "";
   if (!spelc || !assertSpelcAccess(req, res, spelc)) return;
-  const { socialLinks, testEmail, testMobile, smsSender } = req.body ?? {};
-  if (typeof smsSender === "string" && smsSender && !isValidSmsSender(smsSender)) {
-    res.status(400).json({
-      error: "Expéditeur SMS invalide : 11 caractères maximum, lettres et chiffres uniquement, au moins une lettre.",
-    });
-    return;
-  }
+  const { socialLinks, testEmail, testMobile } = req.body ?? {};
   updateSpelcSettings(spelc, {
     socialLinks: socialLinks && typeof socialLinks === "object" ? (socialLinks as SocialLinks) : undefined,
     testEmail: typeof testEmail === "string" ? testEmail : undefined,
     testMobile: typeof testMobile === "string" ? testMobile : undefined,
-    smsSender: typeof smsSender === "string" ? smsSender : undefined,
   });
   res.json({ ok: true });
 });
@@ -491,9 +483,16 @@ function resolveTestContact(spelc: string): { testEmail: string | null; testMobi
   };
 }
 
-/** Expéditeur SMS de ce Spelc si configuré, sinon une suggestion calculée à partir de son nom. */
-function resolveSmsSender(spelc: string): string {
-  return getSpelcSettings(spelc).smsSender || suggestSmsSender(spelc);
+/**
+ * Expéditeur SMS unique, partagé par tous les Spelcs (réglé par l'admin
+ * général, onglet "Paramètres" — voir /admin/brevo-settings) : la France
+ * exige qu'un sender ID alphanumérique soit préenregistré/validé dans le
+ * compte Brevo pour chaque valeur envoyée, donc un seul sender partagé évite
+ * d'avoir à en enregistrer un par Spelc. Retourne null si l'admin général ne
+ * l'a pas encore configuré.
+ */
+function resolveSmsSender(): string | null {
+  return getGlobalSmsSender();
 }
 
 /**
@@ -586,6 +585,11 @@ router.post("/templates/sms/test", requireRole("admin_spelc", "admin_general"), 
     res.status(400).json({ error: "Clé API Brevo non configurée (contactez l'administrateur général)." });
     return;
   }
+  const smsSender = resolveSmsSender();
+  if (!smsSender) {
+    res.status(400).json({ error: "Expéditeur SMS non configuré (contactez l'administrateur général)." });
+    return;
+  }
   if (smsQuotaStatus(spelc).reached) {
     res.status(400).json({ error: "Plafond de crédits SMS atteint pour ce Spelc : plus aucun envoi SMS possible." });
     return;
@@ -603,7 +607,7 @@ router.post("/templates/sms/test", requireRole("admin_spelc", "admin_general"), 
     recipients: [normalizeFrenchMobile(testMobile)],
     content,
     tag: campagneTag,
-    sender: resolveSmsSender(spelc),
+    sender: smsSender,
   });
   appendRelanceLog({
     timestamp: new Date().toISOString(),
@@ -938,6 +942,11 @@ router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
     res.status(400).json({ error: "Clé API Brevo non configurée (contactez l'administrateur général)." });
     return;
   }
+  const smsSender = resolveSmsSender();
+  if (!smsSender) {
+    res.status(400).json({ error: "Expéditeur SMS non configuré (contactez l'administrateur général)." });
+    return;
+  }
   if (smsQuotaStatus(spelc).reached) {
     const quotaStatus = smsQuotaStatus(spelc);
     res.status(400).json({
@@ -959,7 +968,6 @@ router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
   recipients = recipients.filter((r) => !isOptedOut("sms", normalizeFrenchMobile(r.mobile!)));
 
   const campagneTag = campagneTagAuto("sms", spelc);
-  const smsSender = resolveSmsSender(spelc);
 
   // Contenu rendu une seule fois par destinataire (réutilisé pour le calcul
   // du quota ci-dessous ET pour l'envoi), en excluant déjà ceux déjà
