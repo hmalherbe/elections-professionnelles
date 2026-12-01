@@ -19,6 +19,8 @@ const spelcs = (db.prepare("SELECT spelc FROM ref_spelc ORDER BY spelc").all() a
 
 console.log(`${spelcs.length} Spelc(s) dans le référentiel.\n`);
 
+const bySender = new Map<string, string[]>();
+
 for (const spelc of spelcs) {
   const configured = getSpelcSettings(spelc).smsSender;
   const suggestion = suggestSmsSender(spelc);
@@ -34,6 +36,16 @@ for (const spelc of spelcs) {
     `${spelc.padEnd(45)} -> "${used}"` +
       (configured ? " (configuré explicitement)" : tronque ? " (suggéré, TRONQUÉ — peu lisible)" : " (suggéré, tient entier)")
   );
+
+  bySender.set(used, [...(bySender.get(used) ?? []), spelc]);
 }
+
+console.log(`\n=== Récapitulatif : ${bySender.size} sender ID(s) distinct(s) utilisé(s) parmi les ${spelcs.length} Spelc(s) ===`);
+for (const [sender, spelcsUsingIt] of [...bySender.entries()].sort((a, b) => b[1].length - a[1].length)) {
+  console.log(`  "${sender}" : ${spelcsUsingIt.length} Spelc(s)${spelcsUsingIt.length <= 3 ? ` (${spelcsUsingIt.join(", ")})` : ""}`);
+}
+console.log(
+  `\nCes ${bySender.size} sender ID(s) sont ceux à retrouver — et, le cas échéant, à enregistrer/valider — dans les réglages "SMS Sender ID" du compte Brevo pour que les envois vers des numéros français ne soient pas bloqués par la conformité.`
+);
 
 console.log("\n(Lecture seule — rien n'a été modifié.)");
