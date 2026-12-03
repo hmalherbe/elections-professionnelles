@@ -185,6 +185,12 @@ describe("parseDateEmargement", () => {
     expect(iso).toContain("2026-12-03");
   });
 
+  it("parse le format réel JJ/MM/AAAA HH:MM:SS (fichier national de décembre 2026)", () => {
+    const iso = parseDateEmargement("03/12/2026 08:01:29");
+    expect(iso).not.toBeNull();
+    expect(iso).toContain("2026-12-03");
+  });
+
   it("retourne null si absent", () => {
     expect(parseDateEmargement(null)).toBeNull();
     expect(parseDateEmargement("")).toBeNull();
