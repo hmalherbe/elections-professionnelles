@@ -52,6 +52,33 @@ describe("parseEmargementsJson — les deux formats fonctionnent de concert", ()
     });
   });
 
+  it("reconnaît la variante réelle de décembre 2026 (nom/nomCollege/nomEtablissement, pas nomUsage/nomCol/nomEtab)", () => {
+    const [item] = parseEmargementsJson({
+      items: [
+        {
+          nomElection: "Comité consultatif ministériel des maîtres de l'enseignement privé sous contrat",
+          nomEtablissement: "Collège privé La Salle St Michel",
+          nomCollege: "Professeurs écoles ens privé EN",
+          codePostal: "97404",
+          nom: "AASSIM",
+          prenom: "STEPHANIE",
+          dateEmargement: "20261203 09:15:00",
+          referenceBulletin: "",
+          statut: "TITULAIRE",
+          civilite: "Mme",
+        },
+      ],
+    });
+    expect(item).toMatchObject({
+      nom: "AASSIM",
+      prenom: "STEPHANIE",
+      corps: "Professeurs écoles ens privé EN",
+      affectation: "Collège privé La Salle St Michel",
+      codePostal: "97404",
+      dateEmargement: "20261203 09:15:00",
+    });
+  });
+
   it("ne porte pas de nom de naissance quand nomFamille == nomUsage (pas de nom marital)", () => {
     const [item] = parseEmargementsJson({
       items: [{ nomUsage: "BIANCO", nomFamille: "BIANCO", prenom: "Olympe", codePostal: "06200" }],

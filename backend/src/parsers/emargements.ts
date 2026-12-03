@@ -55,35 +55,38 @@ export interface RawEmargementFile {
 /**
  * Deux formats de fichier national CCMMEP coexistent et doivent tous les
  * deux être importables :
- *   - le fichier d'émargement (qui du 3 au 10 décembre portera les votes du
- *     jour — pour l'instant, en l'absence de ces fichiers réels, le format
- *     de test 2022 : nom/prenom/corps/affectation/dateEmargement/
- *     referenceBulletin, le département se déduisant d'un code postal à
- *     repérer dans le texte libre "affectation") ;
- *   - le fichier des électeurs (la liste d'éligibilité, disponible avant le
- *     3 décembre, en l'absence des fichiers d'émargement quotidiens réels :
- *     matricule/nomFamille/nomUsage/prenom/nomCol/nomEtab/codePostal/
- *     statut/civilite, le département se déduisant directement du champ
- *     codePostal, déjà isolé).
- * Détecté ligne à ligne (présence de nomUsage, qui n'existe pas dans le
- * premier format) plutôt que pour le fichier entier : robuste même si un
- * futur fichier d'émargement réel reprend les noms de champs du fichier
- * des électeurs (nomUsage/nomCol/nomEtab/codePostal) en y ajoutant
- * dateEmargement/referenceBulletin — repris tels quels s'ils sont présents,
- * quel que soit le format par ailleurs.
+ *   - le fichier d'émargement (qui du 3 au 10 décembre porte les votes du
+ *     jour — format de test 2022 : nom/prenom/corps/affectation/
+ *     dateEmargement/referenceBulletin, le département se déduisant d'un
+ *     code postal à repérer dans le texte libre "affectation") ;
+ *   - le fichier des électeurs/émargement réel (présent de deux façons
+ *     observées, le nom de l'établissement comme du collège/corps variant
+ *     selon la version du fichier : matricule/nomFamille/nomUsage/prenom/
+ *     nomCol/nomEtab/codePostal/statut/civilite, OU nom/prenom/nomCollege/
+ *     nomEtablissement/codePostal/dateEmargement/referenceBulletin/statut/
+ *     civilite (fichier réel de décembre 2026) — le département se déduisant
+ *     directement du champ codePostal, déjà isolé).
+ * Détecté ligne à ligne (présence de nomUsage/nomCol/nomEtab/codePostal, qui
+ * n'existent pas dans le premier format) plutôt que pour le fichier entier :
+ * robuste même si un futur fichier d'émargement réel reprend les noms de
+ * champs du fichier des électeurs en y ajoutant dateEmargement/
+ * referenceBulletin — repris tels quels s'ils sont présents, quel que soit
+ * le format par ailleurs. Les deux variantes de noms de champs (nomUsage/
+ * nomCol/nomEtab ET nom/nomCollege/nomEtablissement) sont acceptées côte à
+ * côte, la première prioritaire si les deux sont présentes.
  */
 function normalizeRawItem(raw: Record<string, unknown>): RawEmargementItem {
   const str = (v: unknown): string | null => (v == null || v === "" ? null : String(v));
 
   if ("nomUsage" in raw || "nomCol" in raw || "nomEtab" in raw || "codePostal" in raw) {
-    const nom = str(raw.nomUsage) ?? "";
+    const nom = str(raw.nomUsage ?? raw.nom) ?? "";
     const nomFamille = str(raw.nomFamille);
     return {
       nom,
       prenom: str(raw.prenom) ?? "",
       dateEmargement: (raw.dateEmargement as string | null | undefined) ?? null,
-      corps: str(raw.nomCol),
-      affectation: str(raw.nomEtab),
+      corps: str(raw.nomCol ?? raw.nomCollege),
+      affectation: str(raw.nomEtab ?? raw.nomEtablissement),
       referenceBulletin: (raw.referenceBulletin as string | null | undefined) ?? null,
       rne: (raw.rne as string | null | undefined) ?? null,
       nomNaissance: nomFamille && nomFamille !== nom ? nomFamille : null,
