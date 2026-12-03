@@ -1,5 +1,6 @@
 import { db } from "../db/index.js";
 import { spelcAcademies } from "./reference.js";
+import { normalizeName } from "../lib/normalize.js";
 import {
   adherentContactFor,
   adherentExistsClause,
@@ -402,6 +403,8 @@ export interface ScrutinsFilter extends ScopeFilter {
   adherent?: "oui" | "non" | null;
   /** Nom de l'établissement (valeur de "affectation"), filtre exact. */
   affectation?: string | null;
+  /** Recherche texte libre sur nom/prénom (sous-chaîne, insensible à la casse et aux accents). */
+  search?: string | null;
 }
 
 export interface ScrutinsResult {
@@ -438,6 +441,11 @@ export function scrutinsTab(filter: ScrutinsFilter, limit = 200, offset = 0): Sc
   }
   if (filter.votant === "votant") coreParts.push("e.votant = 1");
   if (filter.votant === "non_votant") coreParts.push("e.votant = 0");
+  if (filter.search) {
+    const needle = `%${normalizeName(filter.search)}%`;
+    coreParts.push("(e.nom_norm LIKE ? OR e.prenom_norm LIKE ?)");
+    coreParams.push(needle, needle);
+  }
 
   // Le rapprochement adhérent n'a de sens qu'une fois filtré sur un Spelc précis
   // (les adhérents sont déclarés par Spelc). On l'exprime en EXISTS (plutôt
@@ -574,6 +582,11 @@ export function scrutinsByEtablissement(filter: ScrutinsFilter): ScrutinsByEtabl
   }
   if (filter.votant === "votant") coreParts.push("e.votant = 1");
   if (filter.votant === "non_votant") coreParts.push("e.votant = 0");
+  if (filter.search) {
+    const needle = `%${normalizeName(filter.search)}%`;
+    coreParts.push("(e.nom_norm LIKE ? OR e.prenom_norm LIKE ?)");
+    coreParams.push(needle, needle);
+  }
   const where = coreParts.join(" AND ");
 
   const showAdherentStatus = Boolean(filter.spelc);

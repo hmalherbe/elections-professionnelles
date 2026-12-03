@@ -27,16 +27,25 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
   const [adherent, setAdherent] = useState<"" | "oui" | "non">("");
   const [scrutinType, setScrutinType] = useState<string>("");
   const [etablissement, setEtablissement] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [page, setPage] = useState(0);
   const [flatData, setFlatData] = useState<ScrutinsResult | null>(null);
   const [groupedData, setGroupedData] = useState<ScrutinsByEtablissementResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
+  // Attend une courte pause de frappe avant de répercuter la recherche sur
+  // la requête, pour ne pas en déclencher une à chaque caractère tapé.
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timeout);
+  }, [search]);
+
   // Toute modification de filtre revient à la première page.
   useEffect(() => {
     setPage(0);
-  }, [scope, academie, spelc, votant, adherent, scrutinType, etablissement]);
+  }, [scope, academie, spelc, votant, adherent, scrutinType, etablissement, debouncedSearch]);
 
   useEffect(() => {
     setLoading(true);
@@ -51,6 +60,7 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
             adherent: allowAdherentFilter ? adherent || undefined : undefined,
             scrutinType: scrutinType || undefined,
             affectation: etablissement || undefined,
+            search: debouncedSearch || undefined,
           })}`
         )
         .then(setGroupedData)
@@ -67,13 +77,26 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
           adherent: allowAdherentFilter ? adherent || undefined : undefined,
           scrutinType: scrutinType || undefined,
           affectation: etablissement || undefined,
+          search: debouncedSearch || undefined,
           limit: String(PAGE_SIZE),
           offset: String(page * PAGE_SIZE),
         })}`
       )
       .then(setFlatData)
       .finally(() => setLoading(false));
-  }, [scope, academie, spelc, votant, adherent, scrutinType, etablissement, allowAdherentFilter, groupByEtablissement, page]);
+  }, [
+    scope,
+    academie,
+    spelc,
+    votant,
+    adherent,
+    scrutinType,
+    etablissement,
+    debouncedSearch,
+    allowAdherentFilter,
+    groupByEtablissement,
+    page,
+  ]);
 
   const data = groupByEtablissement ? groupedData : flatData;
   // Depuis scrutinTypeOptions (hors le filtre type de scrutin lui-même), pas
@@ -95,6 +118,7 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
           adherent: allowAdherentFilter ? adherent || undefined : undefined,
           scrutinType: scrutinType || undefined,
           affectation: etablissement || undefined,
+          search: debouncedSearch || undefined,
         })}`,
         "detail-par-etablissement.xlsx"
       );
@@ -120,6 +144,16 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
               </option>
             ))}
           </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-500">Recherche (nom, prénom)</label>
+          <input
+            type="text"
+            placeholder="Rechercher…"
+            className="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-500">Établissement</label>

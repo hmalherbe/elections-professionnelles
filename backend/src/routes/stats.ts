@@ -125,9 +125,10 @@ router.get("/scrutins", (req, res) => {
   const votant = (req.query.votant as "votant" | "non_votant") || null;
   const adherent = (req.query.adherent as "oui" | "non") || null;
   const affectation = (req.query.affectation as string) || null;
+  const search = (req.query.search as string) || null;
   const limit = Math.min(Number(req.query.limit) || 200, 1000);
   const offset = Number(req.query.offset) || 0;
-  res.json(scrutinsTab({ scope, academie, spelc, scrutinType, votant, adherent, affectation }, limit, offset));
+  res.json(scrutinsTab({ scope, academie, spelc, scrutinType, votant, adherent, affectation, search }, limit, offset));
 });
 
 router.get("/scrutins-par-etablissement", (req, res) => {
@@ -139,7 +140,8 @@ router.get("/scrutins-par-etablissement", (req, res) => {
   const votant = (req.query.votant as "votant" | "non_votant") || null;
   const adherent = (req.query.adherent as "oui" | "non") || null;
   const affectation = (req.query.affectation as string) || null;
-  res.json(scrutinsByEtablissement({ scope, academie, spelc, scrutinType, votant, adherent, affectation }));
+  const search = (req.query.search as string) || null;
+  res.json(scrutinsByEtablissement({ scope, academie, spelc, scrutinType, votant, adherent, affectation, search }));
 });
 
 /**
@@ -157,8 +159,9 @@ router.get("/scrutins-par-etablissement/export", async (req, res) => {
   const votant = (req.query.votant as "votant" | "non_votant") || null;
   const adherent = (req.query.adherent as "oui" | "non") || null;
   const affectation = (req.query.affectation as string) || null;
+  const search = (req.query.search as string) || null;
 
-  const data = scrutinsByEtablissement({ scope, academie, spelc, scrutinType, votant, adherent, affectation });
+  const data = scrutinsByEtablissement({ scope, academie, spelc, scrutinType, votant, adherent, affectation, search });
   const wb = buildScrutinsByEtablissementWorkbook(data, Boolean(spelc));
 
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
