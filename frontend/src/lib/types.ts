@@ -157,6 +157,7 @@ export interface AdherentsImportStatusRow {
   spelc: string;
   nbAdherents: number;
   derniereMaj: string | null;
+  rapproches: number;
   aRelancer: number;
 }
 

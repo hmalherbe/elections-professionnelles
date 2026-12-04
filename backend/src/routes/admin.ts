@@ -431,10 +431,18 @@ router.get("/adherents-import-status", (_req, res) => {
   // Même calcul que la carte "Adhérents à relancer" du tableau de bord
   // Spelc (voir routes/brevo.ts#restantARelancer) : adhérents retrouvés
   // dans les émargements (local ou national) et pas encore votants.
-  const withRelance = rows.map((r) => ({
-    ...r,
-    aRelancer: r.nbAdherents === 0 ? 0 : matchedAdherents(r.spelc).filter(needsRelance).length,
-  }));
+  // "rapproches" : même définition que l'inverse de "jamaisRetrouves" de la
+  // carte "Qualité du rapprochement" (services/adminStats.ts) — adhérents
+  // reconnus dans au moins un des deux émargements, qu'ils aient voté ou non.
+  const withRelance = rows.map((r) => {
+    if (r.nbAdherents === 0) return { ...r, rapproches: 0, aRelancer: 0 };
+    const recipients = matchedAdherents(r.spelc);
+    return {
+      ...r,
+      rapproches: recipients.filter((p) => p.localMatched || p.nationalMatched).length,
+      aRelancer: recipients.filter(needsRelance).length,
+    };
+  });
   res.json({ rows: withRelance });
 });
 

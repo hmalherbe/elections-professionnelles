@@ -2170,12 +2170,13 @@ function AdherentsImportStatusPanel() {
   const sansImport = rows.filter((r) => r.nbAdherents === 0);
   const avecImport = rows.filter((r) => r.nbAdherents > 0);
   const totalAdherents = rows.reduce((s, r) => s + r.nbAdherents, 0);
+  const totalRapproches = rows.reduce((s, r) => s + r.rapproches, 0);
   const totalARelancer = rows.reduce((s, r) => s + r.aRelancer, 0);
 
   return (
     <Card
       title="Fichier adhérents importé ?"
-      subtitle="Par Spelc, nombre d'adhérents actuellement chargés, adhérents à relancer et date du dernier import."
+      subtitle="Par Spelc, nombre d'adhérents actuellement chargés, adhérents rapprochés des émargements, adhérents à relancer et date du dernier import."
     >
       {sansImport.length > 0 && (
         <p className="mb-3 text-sm text-orange-600">
@@ -2187,6 +2188,7 @@ function AdherentsImportStatusPanel() {
           <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
             <th className="py-1.5 pr-4">Spelc</th>
             <th className="py-1.5 pr-4 text-right">Adhérents importés</th>
+            <th className="py-1.5 pr-4 text-right">Adhérents rapprochés</th>
             <th className="py-1.5 pr-4 text-right">Adhérents à relancer</th>
             <th className="py-1.5 pr-4">Dernier import</th>
             <th className="py-1.5"></th>
@@ -2197,6 +2199,7 @@ function AdherentsImportStatusPanel() {
             <tr key={r.spelc} className="border-b border-slate-100">
               <td className="py-1.5 pr-4 text-slate-700">{r.spelc}</td>
               <td className="py-1.5 pr-4 text-right text-slate-700">{r.nbAdherents}</td>
+              <td className="py-1.5 pr-4 text-right text-slate-700">{r.rapproches}</td>
               <td className="py-1.5 pr-4 text-right text-slate-700">{r.aRelancer}</td>
               <td className="py-1.5 pr-4 text-slate-500">{r.derniereMaj ?? "—"}</td>
               <td className="py-1.5">
@@ -2213,6 +2216,7 @@ function AdherentsImportStatusPanel() {
           <tr className="border-t border-slate-200 font-medium text-slate-700">
             <td className="py-1.5 pr-4">Total</td>
             <td className="py-1.5 pr-4 text-right">{totalAdherents.toLocaleString("fr-FR")}</td>
+            <td className="py-1.5 pr-4 text-right">{totalRapproches.toLocaleString("fr-FR")}</td>
             <td className="py-1.5 pr-4 text-right">{totalARelancer.toLocaleString("fr-FR")}</td>
             <td className="py-1.5 pr-4"></td>
             <td className="py-1.5"></td>
