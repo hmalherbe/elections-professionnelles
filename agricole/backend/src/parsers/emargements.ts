@@ -3,17 +3,23 @@ import { normalizeName } from "../lib/normalize.js";
 import type { ScrutinCode } from "../lib/scrutins.js";
 
 /**
- * Format repris par hypothèse de celui du fichier CCMMEP (éducation
- * nationale), en l'absence à ce jour d'un exemple réel du fichier agricole
- * — à ajuster dès réception du format effectif. Pas de notion d'académie
- * ici : "affectation" devient directement l'établissement (lycée agricole).
+ * Format confirmé sur un vrai fichier agricole (décembre 2026) : mêmes noms
+ * de champs que le "fichier des électeurs" côté CCM (éducation nationale)
+ * — nomEtablissement/nomCollege, pas affectation/corps comme on l'avait
+ * initialement supposé en l'absence d'exemple réel. On garde affectation/
+ * corps en repli (anciens noms supposés) au cas où un format différent
+ * apparaîtrait un jour, mais les nouveaux noms sont prioritaires dès qu'ils
+ * sont présents. Pas de notion d'académie ici : l'établissement (lycée
+ * agricole) sert directement de valeur pour "etablissement".
  */
 export interface RawEmargementItem {
   nom: string;
   prenom: string;
   dateEmargement: string | null;
-  corps: string | null;
-  affectation: string | null;
+  corps?: string | null;
+  affectation?: string | null;
+  nomCollege?: string | null;
+  nomEtablissement?: string | null;
   referenceBulletin?: string | null;
 }
 
@@ -52,8 +58,8 @@ export function buildEmargementRow(item: RawEmargementItem, scrutin: ScrutinCode
     nomNorm: normalizeName(item.nom),
     prenomNorm: normalizeName(item.prenom),
     dateEmargement,
-    corps: item.corps ?? null,
-    etablissement: item.affectation ?? null,
+    corps: item.corps ?? item.nomCollege ?? null,
+    etablissement: item.affectation ?? item.nomEtablissement ?? null,
     referenceBulletin: item.referenceBulletin ?? null,
     votant: dateEmargement ? 1 : 0,
   };
