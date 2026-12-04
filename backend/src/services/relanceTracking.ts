@@ -97,12 +97,19 @@ export interface RelanceTrackingRow {
 
 const EMAIL_FAILURE_STATUSES = new Set(["hardBounces", "blocked", "invalid", "spam"]);
 // "softBounces" (échec temporaire réseau opérateur) compte comme un rejet au
-// même titre que hardBounces/blocked : Brevo ne le re-publie jamais en
-// "delivered" par la suite pour un SMS donné (statut final de fait), et le
-// laisser hors de cet ensemble le rendait invisible à la fois en "SMS
-// rejetés" et en "SMS délivrés" (ex. Gironde : 302/591 SMS en softBounces,
-// jamais comptés nulle part).
+// même titre que hardBounces/blocked pour l'affichage (carte "SMS rejetés",
+// statut "échec" par personne) : le laisser hors de cet ensemble le rendait
+// invisible à la fois en "SMS rejetés" et en "SMS délivrés" (ex. Gironde :
+// 302/591 SMS en softBounces, jamais comptés nulle part). Contrairement à
+// hardBounces/blocked/delivered, ce n'est volontairement PAS un statut
+// final pour le sondage (voir SMS_POLLING_FINAL_STATUSES ci-dessous) : rien
+// ne garantit que Brevo ne le fera jamais évoluer vers "delivered" après
+// une nouvelle tentative opérateur.
 const SMS_FAILURE_STATUSES = new Set(["hardBounces", "blocked", "softBounces"]);
+/** Sous-ensemble de SMS_FAILURE_STATUSES qui arrête le sondage (pendingRows) :
+ * volontairement sans "softBounces", gardé sondable indéfiniment (dans la
+ * limite de POLL_WINDOW_DAYS) au cas où Brevo le ferait encore évoluer. */
+const SMS_POLLING_FINAL_STATUSES = new Set(["hardBounces", "blocked"]);
 
 export type StatusLabel = "ok" | "echec" | "en_attente";
 
@@ -263,7 +270,7 @@ function pendingRows(filter: { ownerUserId?: number; scope?: string } = {}): Rel
       if (r.delivery_status && EMAIL_FAILURE_STATUSES.has(r.delivery_status)) return false;
       return true;
     }
-    if (r.delivery_status && (SMS_FAILURE_STATUSES.has(r.delivery_status) || r.delivery_status === "delivered")) return false;
+    if (r.delivery_status && (SMS_POLLING_FINAL_STATUSES.has(r.delivery_status) || r.delivery_status === "delivered")) return false;
     return true;
   });
 }
