@@ -341,7 +341,12 @@ export async function refreshPendingRelanceTracking(
         updated++;
       }
     } else {
-      const events: BrevoSmsEvent[] = await fetchSmsEvents(apiKey, { tag, startDate, endDate, limit: 500 });
+      // Chaque SMS publie plusieurs évènements (accepted/sent puis
+      // delivered/softBounces/hardBounces/blocked) : pour un Spelc comme
+      // Gironde (589 SMS réels un jour donné), 500 ne suffit pas à couvrir
+      // tout le tag, laissant une partie des SMS sans statut. 5000 couvre
+      // largement le plus gros volume journalier observé à ce jour.
+      const events: BrevoSmsEvent[] = await fetchSmsEvents(apiKey, { tag, startDate, endDate, limit: 5000 });
       for (const row of tagRows) {
         const matched = events.filter(
           (e) => (e.reference && e.reference === row.message_id) || e.sms === row.contact || e.phoneNumber === row.contact
