@@ -2160,6 +2160,7 @@ function UsersPanel() {
 
 function AdherentsImportStatusPanel() {
   const [rows, setRows] = useState<AdherentsImportStatusRow[] | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     api.get<{ rows: AdherentsImportStatusRow[] }>("/admin/adherents-import-status").then((r) => setRows(r.rows));
@@ -2173,10 +2174,41 @@ function AdherentsImportStatusPanel() {
   const totalRapproches = rows.reduce((s, r) => s + r.rapproches, 0);
   const totalARelancer = rows.reduce((s, r) => s + r.aRelancer, 0);
 
+  async function exportExcel() {
+    setExporting(true);
+    try {
+      await api.download("/stats/table-export", "fichier-adherents-importe.xlsx", {
+        filename: "fichier-adherents-importe.xlsx",
+        sheetName: "Fichier adhérents importé",
+        headers: ["Spelc", "Adhérents importés", "Adhérents rapprochés", "Adhérents à relancer", "Dernier import", "Statut"],
+        rows: [...avecImport, ...sansImport].map((r) => [
+          r.spelc,
+          r.nbAdherents,
+          r.rapproches,
+          r.aRelancer,
+          r.derniereMaj ?? "",
+          r.nbAdherents > 0 ? "Importé" : "Pas importé",
+        ]),
+      });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <Card
       title="Fichier adhérents importé ?"
       subtitle="Par Spelc, nombre d'adhérents actuellement chargés, adhérents rapprochés des émargements, adhérents à relancer et date du dernier import."
+      action={
+        <button
+          type="button"
+          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+          disabled={exporting}
+          onClick={exportExcel}
+        >
+          {exporting ? "Export…" : "Export Excel"}
+        </button>
+      }
     >
       {sansImport.length > 0 && (
         <p className="mb-3 text-sm text-orange-600">
