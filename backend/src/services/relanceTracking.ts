@@ -96,7 +96,13 @@ export interface RelanceTrackingRow {
 }
 
 const EMAIL_FAILURE_STATUSES = new Set(["hardBounces", "blocked", "invalid", "spam"]);
-const SMS_FAILURE_STATUSES = new Set(["hardBounces", "blocked"]);
+// "softBounces" (échec temporaire réseau opérateur) compte comme un rejet au
+// même titre que hardBounces/blocked : Brevo ne le re-publie jamais en
+// "delivered" par la suite pour un SMS donné (statut final de fait), et le
+// laisser hors de cet ensemble le rendait invisible à la fois en "SMS
+// rejetés" et en "SMS délivrés" (ex. Gironde : 302/591 SMS en softBounces,
+// jamais comptés nulle part).
+const SMS_FAILURE_STATUSES = new Set(["hardBounces", "blocked", "softBounces"]);
 
 export type StatusLabel = "ok" | "echec" | "en_attente";
 
