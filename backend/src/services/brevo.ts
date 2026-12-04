@@ -280,21 +280,45 @@ export interface BrevoSmsEvent {
   tag?: string;
 }
 
-/** Évènements bruts d'un SMS transactionnel (sent, delivered, softBounces, hardBounces, blocked). */
+/**
+ * Évènements bruts d'un SMS transactionnel (sent, delivered, softBounces,
+ * hardBounces, blocked). Brevo refuse tout `limit` supérieur à 50 sur cet
+ * endpoint (400 "out_of_range: Limit exceeds max value", vérifié en direct
+ * en prod le 2026-12-04) : l'appel précédent, en un seul coup avec
+ * limit=500, échouait donc SYSTÉMATIQUEMENT et silencieusement (toute
+ * réponse non-2xx renvoyait simplement []) — c'est la cause du "SMS
+ * délivrés" resté à 0 malgré des centaines de SMS réellement délivrés
+ * (ex. Gironde : 589 envoyés, 0 jamais comptés délivrés). On pagine donc
+ * par offset avec une taille de page de 50, confirmée acceptée par Brevo,
+ * jusqu'à atteindre `limit` évènements ou une page incomplète (fin des
+ * résultats).
+ */
 export async function fetchSmsEvents(
   apiKey: string,
-  { tag, startDate, endDate, limit = 100 }: { tag: string; startDate: string; endDate: string; limit?: number }
+  { tag, startDate, endDate, limit = 500 }: { tag: string; startDate: string; endDate: string; limit?: number }
 ): Promise<BrevoSmsEvent[]> {
-  const url = `${BREVO_BASE}/transactionalSMS/statistics/events?tags=${encodeURIComponent(tag)}&startDate=${startDate}&endDate=${endDate}&limit=${limit}`;
-  try {
-    const response = await fetch(url, { headers: { "api-key": apiKey, Accept: "application/json" } });
-    if (!response.ok) return [];
-    const data = (await response.json().catch(() => null)) as { events?: BrevoSmsEvent[] } | null;
-    return Array.isArray(data?.events) ? data!.events! : [];
-  } catch (err) {
-    console.error("Échec récupération évènements SMS Brevo:", err);
-    return [];
+  const PAGE_SIZE = 50;
+  const events: BrevoSmsEvent[] = [];
+  let offset = 0;
+  while (events.length < limit) {
+    const url = `${BREVO_BASE}/transactionalSMS/statistics/events?tags=${encodeURIComponent(tag)}&startDate=${startDate}&endDate=${endDate}&limit=${PAGE_SIZE}&offset=${offset}`;
+    try {
+      const response = await fetch(url, { headers: { "api-key": apiKey, Accept: "application/json" } });
+      if (!response.ok) {
+        console.error("Échec récupération évènements SMS Brevo:", response.status, await response.text().catch(() => ""));
+        break;
+      }
+      const data = (await response.json().catch(() => null)) as { events?: BrevoSmsEvent[] } | null;
+      const page = Array.isArray(data?.events) ? data!.events! : [];
+      events.push(...page);
+      if (page.length < PAGE_SIZE) break;
+      offset += PAGE_SIZE;
+    } catch (err) {
+      console.error("Échec récupération évènements SMS Brevo (exception):", err);
+      break;
+    }
   }
+  return events;
 }
 
 export interface BrevoPlanEntry {
