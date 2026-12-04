@@ -43,7 +43,13 @@ function parseScrutinDetailFilter(req: Request) {
 
   const typeScrutin = isScrutinCode(req.query.typeScrutin) ? req.query.typeScrutin : null;
 
-  return { votant, adherent, typeScrutin, etablissement: (req.query.etablissement as string) || null };
+  return {
+    votant,
+    adherent,
+    typeScrutin,
+    etablissement: (req.query.etablissement as string) || null,
+    search: (req.query.search as string) || null,
+  };
 }
 
 router.get("/scrutin-detail", (req, res) => {

@@ -1,6 +1,7 @@
 import { db } from "../db/index.js";
 import type { ScrutinCode } from "../lib/scrutins.js";
 import { buildAdherentIdentitySet, electeurMatchesAdherent } from "./fuzzyMatching.js";
+import { normalizeName } from "../lib/normalize.js";
 
 /**
  * Chaque fichier JSON d'émargements est cumulatif par nature (comme le
@@ -89,6 +90,10 @@ export interface ScrutinDetailFilter {
   votant?: "votant" | "non_votant" | null;
   adherent?: "oui" | "non" | null;
   etablissement?: string | null;
+  /** Recherche texte libre sur nom/prénom (sous-chaîne, insensible à la casse
+   * et aux accents) — comme `votant`, ne s'applique qu'à la liste
+   * d'électeurs affichée, jamais aux taux ni aux options d'établissement. */
+  search?: string | null;
 }
 
 /** Statut d'émargement d'un électeur pour l'un des 2 scrutins — absent
@@ -181,6 +186,10 @@ function matchesDetailFilters(r: MergedElecteur, filter: ScrutinDetailFilter): b
     const emargement = filter.typeScrutin === "scrutin1" ? r.scrutin1 : r.scrutin2;
     if (filter.votant === "votant" && emargement?.votant !== 1) return false;
     if (filter.votant === "non_votant" && emargement?.votant !== 0) return false;
+  }
+  if (filter.search) {
+    const needle = normalizeName(filter.search);
+    if (!r.nomNorm.includes(needle) && !r.prenomNorm.includes(needle)) return false;
   }
   return true;
 }

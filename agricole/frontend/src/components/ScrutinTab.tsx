@@ -24,10 +24,19 @@ export function ScrutinTab() {
   const [votant, setVotant] = useState<VotantFilter>("");
   const [adherent, setAdherent] = useState<"" | "oui" | "non">("");
   const [etablissement, setEtablissement] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [data, setData] = useState<ScrutinDetailResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
+
+  // Attend une courte pause de frappe avant de répercuter la recherche sur
+  // la requête, pour ne pas en déclencher une à chaque caractère tapé.
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timeout);
+  }, [search]);
 
   useEffect(() => {
     setLoading(true);
@@ -38,11 +47,12 @@ export function ScrutinTab() {
           votant: votant || undefined,
           adherent: adherent || undefined,
           etablissement: etablissement || undefined,
+          search: debouncedSearch || undefined,
         })}`
       )
       .then(setData)
       .finally(() => setLoading(false));
-  }, [typeScrutin, votant, adherent, etablissement]);
+  }, [typeScrutin, votant, adherent, etablissement, debouncedSearch]);
 
   async function exportExcel() {
     setExporting(true);
@@ -53,6 +63,7 @@ export function ScrutinTab() {
           votant: votant || undefined,
           adherent: adherent || undefined,
           etablissement: etablissement || undefined,
+          search: debouncedSearch || undefined,
         })}`,
         "detail-scrutin.xlsx"
       );
@@ -94,6 +105,16 @@ export function ScrutinTab() {
             <option value="scrutin1">{SCRUTINS[0].label}</option>
             <option value="scrutin2">{SCRUTINS[1].label}</option>
           </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-500">Recherche (nom, prénom)</label>
+          <input
+            type="text"
+            placeholder="Rechercher…"
+            className="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-500">Établissement</label>
