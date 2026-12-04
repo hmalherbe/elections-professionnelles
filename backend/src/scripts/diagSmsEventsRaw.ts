@@ -44,8 +44,16 @@ async function callAndReport(label: string, url: string): Promise<void> {
 (async () => {
   if (tag) {
     await callAndReport(
-      `Avec filtre tags="${tag}" (${startDate} -> ${endDate})`,
+      `Avec filtre tags="${tag}" (${startDate} -> ${endDate}), limit=50`,
       `${BREVO_BASE}/transactionalSMS/statistics/events?tags=${encodeURIComponent(tag)}&startDate=${startDate}&endDate=${endDate}&limit=50`
+    );
+    // Même appel, mais avec le limit=500 utilisé par fetchSmsEvents() en
+    // production (relanceTracking.ts) — pour vérifier si Brevo plafonne ce
+    // paramètre plus bas et rejette la requête (fetchSmsEvents() avale alors
+    // silencieusement l'erreur et renvoie [], simulant "aucun évènement").
+    await callAndReport(
+      `Même appel avec limit=500 (valeur utilisée par l'appli en production)`,
+      `${BREVO_BASE}/transactionalSMS/statistics/events?tags=${encodeURIComponent(tag)}&startDate=${startDate}&endDate=${endDate}&limit=500`
     );
   }
   await callAndReport(
