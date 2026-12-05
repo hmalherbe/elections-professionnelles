@@ -134,6 +134,17 @@ export interface SpelcQuotaRow {
   reached: boolean;
 }
 
+/** Un Spelc par ligne, y compris ceux sans plafond configuré (quota/remaining
+ * alors null) — voir GET /admin/sms-quota-details, carte "Détails crédits
+ * SMS par Spelc" (onglet Référentiels). */
+export interface SmsQuotaDetailRow {
+  spelc: string;
+  quota: number | null;
+  used: number;
+  remaining: number | null;
+  reached: boolean;
+}
+
 export interface EfficaciteRelanceRow {
   spelc: string;
   derniereCampagneDate: string;

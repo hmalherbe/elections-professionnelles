@@ -22,6 +22,7 @@ import type {
   ImportRecord,
   ManagedUser,
   RelanceDailyPoint,
+  SmsQuotaDetailRow,
 } from "../lib/types";
 
 const TABS = [
@@ -2329,6 +2330,66 @@ function AdherentsAdminPanel() {
   );
 }
 
+/**
+ * Détail du plafond de crédits SMS par Spelc (plafond/consommé/restant),
+ * pour tous les Spelc du référentiel — y compris ceux sans plafond
+ * configuré (ex. absents du dernier fichier "Crédits SMS par Spelc"
+ * importé), contrairement à la carte "Spelc proches ou au plafond SMS" de
+ * l'onglet Statistiques relances qui ne liste que ceux déjà à 80% ou plus.
+ */
+function SmsQuotaDetailsCard() {
+  const [rows, setRows] = useState<SmsQuotaDetailRow[] | null>(null);
+
+  useEffect(() => {
+    api.get<{ rows: SmsQuotaDetailRow[] }>("/admin/sms-quota-details").then((r) => setRows(r.rows));
+  }, []);
+
+  return (
+    <Card
+      title="Détails crédits SMS par Spelc"
+      subtitle="Plafond, crédits déjà consommés et restants pour chaque Spelc du référentiel."
+    >
+      {!rows ? (
+        <p className="text-sm text-slate-400">Chargement…</p>
+      ) : (
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-white">
+              <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
+                <th className="py-1.5 pr-4">Spelc</th>
+                <th className="py-1.5 pr-4 text-right">Plafond</th>
+                <th className="py-1.5 pr-4 text-right">Consommé</th>
+                <th className="py-1.5 text-right">Restant</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.spelc} className="border-b border-slate-100">
+                  <td className="py-1.5 pr-4 text-slate-700">{r.spelc}</td>
+                  <td className="py-1.5 pr-4 text-right text-slate-700">
+                    {r.quota === null ? (
+                      <span className="text-slate-400">(non configuré)</span>
+                    ) : (
+                      r.quota.toLocaleString("fr-FR")
+                    )}
+                  </td>
+                  <td className="py-1.5 pr-4 text-right text-slate-700">{r.used.toLocaleString("fr-FR")}</td>
+                  <td
+                    className={`py-1.5 text-right font-medium ${r.reached ? "text-red-600" : "text-slate-700"}`}
+                  >
+                    {r.remaining === null ? "—" : r.remaining.toLocaleString("fr-FR")}
+                    {r.reached && " (atteint)"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function ReferentielsPanel() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -2358,8 +2419,8 @@ function ReferentielsPanel() {
       />
       <FileUploadCard
         title="Crédits SMS par Spelc"
-        subtitle="Plafond de crédits SMS réparti par Spelc (colonne B = nom du Spelc, colonne D = crédits alloués). Une fois le plafond atteint (crédits cumulés utilisés par le Spelc), ses campagnes SMS sont bloquées."
-        expectedColumns={["(A) Départements", "(B) Syndicats adhérents", "(C) Nombre de cotisation", "(D) Crédits SMS"]}
+        subtitle="Plafond de crédits SMS réparti par Spelc (colonne B = nom du Spelc, colonne E = total crédits alloués). Une fois le plafond atteint (crédits cumulés utilisés par le Spelc), ses campagnes SMS sont bloquées."
+        expectedColumns={["(A) Départements", "(B) Syndicats adhérents", "(C) Adhérents déclarés gratuits", "(D) Achats SMS supplémentaires", "(E) Total crédits SMS"]}
         accept=".xlsx"
         onUpload={async (file) => {
           const fd = new FormData();
@@ -2368,6 +2429,9 @@ function ReferentielsPanel() {
           return `${res.count} Spelc(s) chargé(s).`;
         }}
       />
+      <div className="md:col-span-2">
+        <SmsQuotaDetailsCard />
+      </div>
       <FileUploadCard
         title="Relances SMS des Spelc"
         subtitle={

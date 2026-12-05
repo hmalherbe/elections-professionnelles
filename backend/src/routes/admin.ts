@@ -15,6 +15,7 @@ import {
 } from "../services/reference.js";
 import { getTestContactSettings, setSetting, isSiteDisabled, setSiteDisabled } from "../services/settings.js";
 import { isBrevoApiKeyConfigured, maskedBrevoApiKey, saveBrevoApiKey, getGlobalSmsSender, setGlobalSmsSender } from "../services/brevo.js";
+import { smsQuotaStatus } from "../services/smsQuota.js";
 import { isValidSmsSender } from "../lib/smsSender.js";
 import { getFuzzyMatchThreshold, setFuzzyMatchThreshold } from "../services/fuzzyMatching.js";
 import { listAllRelanceTracking, refreshPendingRelanceTracking, getRelanceDailyStatsAll } from "../services/relanceTracking.js";
@@ -407,6 +408,21 @@ router.get("/relance-stats", (_req, res) => {
  */
 router.get("/sms-quotas", (_req, res) => {
   const rows = db.prepare("SELECT spelc, credits FROM ref_sms_quota").all() as { spelc: string; credits: number }[];
+  res.json({ rows });
+});
+
+/**
+ * Détail du plafond de crédits SMS (plafond/consommé/restant) pour chaque
+ * Spelc connu du référentiel (ref_spelc) — y compris ceux sans plafond
+ * configuré (quota null, voir services/smsQuota.ts), pour la carte
+ * "Détails crédits SMS par Spelc" (onglet Référentiels, sous la carte
+ * d'import du fichier crédits).
+ */
+router.get("/sms-quota-details", (_req, res) => {
+  const spelcs = (db.prepare("SELECT spelc FROM ref_spelc ORDER BY spelc").all() as { spelc: string }[]).map(
+    (r) => r.spelc
+  );
+  const rows = spelcs.map((spelc) => ({ spelc, ...smsQuotaStatus(spelc) }));
   res.json({ rows });
 });
 
