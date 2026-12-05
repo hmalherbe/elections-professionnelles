@@ -217,6 +217,8 @@ export interface RelanceDailyPoint {
   spelc: string;
   mailEnvoyes: number;
   smsEnvoyes: number;
+  mailErreurs: number;
+  smsErreurs: number;
 }
 
 /**
@@ -227,13 +229,24 @@ export interface RelanceDailyPoint {
  * Relances réelles uniquement (test_mode = 0) : les envois de test faits
  * pendant la préparation d'une campagne ne sont pas des relances aux
  * adhérents et fausseraient sinon le nombre réel par jour.
+ *
+ * mailErreurs/smsErreurs : nombre de ces envois réussis (send_ok = 1) dont
+ * le sondage Brevo a ensuite révélé un hard ou soft bounce — définition
+ * volontairement littérale (hardBounces/softBounces uniquement), distincte
+ * de EMAIL_FAILURE_STATUSES/SMS_FAILURE_STATUSES (qui incluent aussi
+ * blocked/invalid/spam et servent au statut "échec" affiché par personne) ;
+ * ces envois comptent donc à la fois dans *Envoyes et dans *Erreurs, pour
+ * repérer les campagnes à fort taux de rebond sans attendre la dernière
+ * page de l'historique détaillé.
  */
 export function getRelanceDailyStatsAll(): RelanceDailyPoint[] {
   return db
     .prepare(
       `SELECT date(created_at) AS date, scope AS spelc,
               SUM(CASE WHEN type = 'mail' AND send_ok = 1 THEN 1 ELSE 0 END) AS mailEnvoyes,
-              SUM(CASE WHEN type = 'sms' AND send_ok = 1 THEN 1 ELSE 0 END) AS smsEnvoyes
+              SUM(CASE WHEN type = 'sms' AND send_ok = 1 THEN 1 ELSE 0 END) AS smsEnvoyes,
+              SUM(CASE WHEN type = 'mail' AND delivery_status IN ('hardBounces', 'softBounces') THEN 1 ELSE 0 END) AS mailErreurs,
+              SUM(CASE WHEN type = 'sms' AND delivery_status IN ('hardBounces', 'softBounces') THEN 1 ELSE 0 END) AS smsErreurs
        FROM relance_tracking
        WHERE test_mode = 0
        GROUP BY date(created_at), scope

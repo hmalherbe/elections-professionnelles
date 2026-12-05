@@ -107,6 +107,8 @@ export interface RelanceDailyPoint {
   spelc: string;
   mailEnvoyes: number;
   smsEnvoyes: number;
+  mailErreurs: number;
+  smsErreurs: number;
 }
 
 export interface DesinscriptionSpelcRow {

@@ -1117,6 +1117,8 @@ interface DayGroup {
   date: string;
   mailEnvoyes: number;
   smsEnvoyes: number;
+  mailErreurs: number;
+  smsErreurs: number;
   total: number;
   spelcs: DaySpelcRow[];
 }
@@ -1393,12 +1395,16 @@ function StatistiquesRelancesPanel() {
         const sorted = [...spelcRows].sort((a, b) => a.spelc.localeCompare(b.spelc));
         const mailEnvoyes = sorted.reduce((s, r) => s + r.mailEnvoyes, 0);
         const smsEnvoyes = sorted.reduce((s, r) => s + r.smsEnvoyes, 0);
-        return { date, mailEnvoyes, smsEnvoyes, total: mailEnvoyes + smsEnvoyes, spelcs: sorted };
+        const mailErreurs = sorted.reduce((s, r) => s + r.mailErreurs, 0);
+        const smsErreurs = sorted.reduce((s, r) => s + r.smsErreurs, 0);
+        return { date, mailEnvoyes, smsEnvoyes, mailErreurs, smsErreurs, total: mailEnvoyes + smsEnvoyes, spelcs: sorted };
       });
   })();
 
   const totalMail = dayGroups.reduce((s, d) => s + d.mailEnvoyes, 0);
   const totalSms = dayGroups.reduce((s, d) => s + d.smsEnvoyes, 0);
+  const totalMailErreurs = dayGroups.reduce((s, d) => s + d.mailErreurs, 0);
+  const totalSmsErreurs = dayGroups.reduce((s, d) => s + d.smsErreurs, 0);
 
   // Série quotidienne pour les graphiques : agrégée nationalement, ou
   // filtrée sur le Spelc sélectionné — depuis les relances réelles, ou
@@ -1491,7 +1497,7 @@ function StatistiquesRelancesPanel() {
 
       <Card
         title="Relances par jour et par Spelc"
-        subtitle="Relances réelles uniquement (hors envois de test). Cliquez sur un jour pour voir le détail par Spelc."
+        subtitle="Relances réelles uniquement (hors envois de test). Erreurs = hard/soft bounce détecté après coup par le sondage Brevo (déjà compté dans envoyés). Cliquez sur un jour pour voir le détail par Spelc."
       >
         {dayGroups.length === 0 ? (
           <p className="text-sm text-slate-400">Aucune relance envoyée pour le moment.</p>
@@ -1502,7 +1508,9 @@ function StatistiquesRelancesPanel() {
                 <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
                   <th className="py-2 pr-4">Jour / Spelc</th>
                   <th className="px-4 py-2">Mails envoyés</th>
+                  <th className="px-4 py-2">Mails erreurs</th>
                   <th className="px-4 py-2">SMS envoyés</th>
+                  <th className="px-4 py-2">SMS erreurs</th>
                   <th className="px-4 py-2">Total</th>
                 </tr>
               </thead>
@@ -1518,7 +1526,9 @@ function StatistiquesRelancesPanel() {
                         {formatJour(d.date)}
                       </td>
                       <td className="px-4 py-1.5">{d.mailEnvoyes.toLocaleString("fr-FR")}</td>
+                      <td className="px-4 py-1.5 text-red-600">{d.mailErreurs.toLocaleString("fr-FR")}</td>
                       <td className="px-4 py-1.5">{d.smsEnvoyes.toLocaleString("fr-FR")}</td>
+                      <td className="px-4 py-1.5 text-red-600">{d.smsErreurs.toLocaleString("fr-FR")}</td>
                       <td className="px-4 py-1.5 font-medium text-slate-700">{d.total.toLocaleString("fr-FR")}</td>
                     </tr>
                     {open.has(d.date) &&
@@ -1526,7 +1536,9 @@ function StatistiquesRelancesPanel() {
                         <tr key={d.date + s.spelc} className="border-b border-slate-50 bg-slate-50/60">
                           <td className="py-1 pl-8 pr-4 text-slate-600">{s.spelc}</td>
                           <td className="px-4 py-1 text-slate-500">{s.mailEnvoyes.toLocaleString("fr-FR")}</td>
+                          <td className="px-4 py-1 text-red-500">{s.mailErreurs.toLocaleString("fr-FR")}</td>
                           <td className="px-4 py-1 text-slate-500">{s.smsEnvoyes.toLocaleString("fr-FR")}</td>
+                          <td className="px-4 py-1 text-red-500">{s.smsErreurs.toLocaleString("fr-FR")}</td>
                           <td className="px-4 py-1 text-slate-500">{s.total.toLocaleString("fr-FR")}</td>
                         </tr>
                       ))}
@@ -1535,7 +1547,9 @@ function StatistiquesRelancesPanel() {
                 <tr className="border-t border-slate-200 bg-slate-50 font-medium text-slate-700">
                   <td className="py-1.5 pr-4">Total</td>
                   <td className="px-4 py-1.5">{totalMail.toLocaleString("fr-FR")}</td>
+                  <td className="px-4 py-1.5 text-red-600">{totalMailErreurs.toLocaleString("fr-FR")}</td>
                   <td className="px-4 py-1.5">{totalSms.toLocaleString("fr-FR")}</td>
+                  <td className="px-4 py-1.5 text-red-600">{totalSmsErreurs.toLocaleString("fr-FR")}</td>
                   <td className="px-4 py-1.5">{(totalMail + totalSms).toLocaleString("fr-FR")}</td>
                 </tr>
               </tbody>
