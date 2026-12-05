@@ -42,11 +42,12 @@ const masked = `${phone.slice(0, 4)}${"*".repeat(Math.max(phone.length - 6, 0))}
 const tag = `diag-masse-reel-${Date.now()}`;
 
 // Même structure que le vrai modèle Versailles (voir diagSmsTemplates.ts) :
-// prénom factice, branche "CCMMEP + scrutin local" résolue, même lien
-// urls.fr, lien de désinscription réellement résolu sur CE numéro de test.
+// prénom factice, branche "CCMMEP + scrutin local" résolue, lien "Infos"
+// mis à jour (spelc.cc, voir remplacerLienInfosSms.ts), lien de
+// désinscription réellement résolu sur CE numéro de test.
 const content =
   `TestPrenom, pensez à voter Spelc au CCMMEP et Versailles avant 10/12.\n\n` +
-  `Infos : https://urls.fr/Pr3IRB\n\n` +
+  `Infos : https://spelc.cc/i\n\n` +
   `Stop : ${buildUnsubscribeUrl(phone)}`;
 
 console.log(`Contenu du test (longueur ${content.length} caractères) :\n${content}\n`);
