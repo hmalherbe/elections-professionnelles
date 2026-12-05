@@ -2337,6 +2337,11 @@ function AdherentsAdminPanel() {
  * importé), contrairement à la carte "Spelc proches ou au plafond SMS" de
  * l'onglet Statistiques relances qui ne liste que ceux déjà à 80% ou plus.
  */
+// Exclus de cette carte à la demande de l'admin général (non pertinents
+// pour le suivi des crédits SMS) — reste par ailleurs dans le référentiel,
+// inchangé partout ailleurs dans l'application.
+const SPELC_EXCLUS_CREDITS_SMS = new Set(["Haute-Savoie"]);
+
 function SmsQuotaDetailsCard() {
   const [rows, setRows] = useState<SmsQuotaDetailRow[] | null>(null);
 
@@ -2344,12 +2349,14 @@ function SmsQuotaDetailsCard() {
     api.get<{ rows: SmsQuotaDetailRow[] }>("/admin/sms-quota-details").then((r) => setRows(r.rows));
   }, []);
 
+  const rowsAffichees = rows?.filter((r) => !SPELC_EXCLUS_CREDITS_SMS.has(r.spelc)) ?? null;
+
   return (
     <Card
       title="Détails crédits SMS par Spelc"
       subtitle="Plafond, crédits déjà consommés et restants pour chaque Spelc du référentiel."
     >
-      {!rows ? (
+      {!rowsAffichees ? (
         <p className="text-sm text-slate-400">Chargement…</p>
       ) : (
         <div className="max-h-96 overflow-auto">
@@ -2363,7 +2370,7 @@ function SmsQuotaDetailsCard() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rowsAffichees.map((r) => (
                 <tr key={r.spelc} className="border-b border-slate-100">
                   <td className="py-1.5 pr-4 text-slate-700">{r.spelc}</td>
                   <td className="py-1.5 pr-4 text-right text-slate-700">
