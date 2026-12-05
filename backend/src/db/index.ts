@@ -331,6 +331,13 @@ export function migrate(): void {
   // dans l'admin général (services/adminStats.ts), NULL pour un mail (pas de
   // notion de segment) ou pour un SMS envoyé avant l'ajout de cette colonne.
   addColumnIfMissing("relance_tracking", "estimated_credits", "INTEGER");
+  // Détail du calcul du plafond (colonnes C/D du fichier "Crédits SMS par
+  // Spelc", voir services/reference.ts loadSmsQuotaWorkbook) — affiché dans
+  // la carte "Détails crédits SMS par Spelc" en plus du total (`credits`,
+  // déjà existant). NULL pour un plafond chargé avant l'ajout de ces
+  // colonnes (ex. via la carte "Relances SMS des Spelc").
+  addColumnIfMissing("ref_sms_quota", "adherents_gratuits", "INTEGER");
+  addColumnIfMissing("ref_sms_quota", "achats_supplementaires", "INTEGER");
 
   migrateScopeIncludesGeneral();
   migrateFuzzyMatchesToIdentity();

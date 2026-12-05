@@ -422,7 +422,16 @@ router.get("/sms-quota-details", (_req, res) => {
   const spelcs = (db.prepare("SELECT spelc FROM ref_spelc ORDER BY spelc").all() as { spelc: string }[]).map(
     (r) => r.spelc
   );
-  const rows = spelcs.map((spelc) => ({ spelc, ...smsQuotaStatus(spelc) }));
+  const details = db
+    .prepare("SELECT spelc, adherents_gratuits, achats_supplementaires FROM ref_sms_quota")
+    .all() as { spelc: string; adherents_gratuits: number | null; achats_supplementaires: number | null }[];
+  const detailsBySpelc = new Map(details.map((d) => [d.spelc, d]));
+  const rows = spelcs.map((spelc) => ({
+    spelc,
+    ...smsQuotaStatus(spelc),
+    adherentsGratuits: detailsBySpelc.get(spelc)?.adherents_gratuits ?? null,
+    achatsSupplementaires: detailsBySpelc.get(spelc)?.achats_supplementaires ?? null,
+  }));
   res.json({ rows });
 });
 

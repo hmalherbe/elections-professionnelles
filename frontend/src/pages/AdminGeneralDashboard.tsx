@@ -2364,6 +2364,8 @@ function SmsQuotaDetailsCard() {
             <thead className="sticky top-0 bg-white">
               <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
                 <th className="py-1.5 pr-4">Spelc</th>
+                <th className="py-1.5 pr-4 text-right">Adhérents déclarés gratuits</th>
+                <th className="py-1.5 pr-4 text-right">Achats SMS supplémentaires</th>
                 <th className="py-1.5 pr-4 text-right">Plafond</th>
                 <th className="py-1.5 pr-4 text-right">Consommé</th>
                 <th className="py-1.5 text-right">Restant</th>
@@ -2373,6 +2375,12 @@ function SmsQuotaDetailsCard() {
               {rowsAffichees.map((r) => (
                 <tr key={r.spelc} className="border-b border-slate-100">
                   <td className="py-1.5 pr-4 text-slate-700">{r.spelc}</td>
+                  <td className="py-1.5 pr-4 text-right text-slate-500">
+                    {r.adherentsGratuits === null ? "—" : r.adherentsGratuits.toLocaleString("fr-FR")}
+                  </td>
+                  <td className="py-1.5 pr-4 text-right text-slate-500">
+                    {r.achatsSupplementaires === null ? "—" : r.achatsSupplementaires.toLocaleString("fr-FR")}
+                  </td>
                   <td className="py-1.5 pr-4 text-right text-slate-700">
                     {r.quota === null ? (
                       <span className="text-slate-400">(non configuré)</span>

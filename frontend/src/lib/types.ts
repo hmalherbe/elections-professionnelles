@@ -143,6 +143,11 @@ export interface SmsQuotaDetailRow {
   used: number;
   remaining: number | null;
   reached: boolean;
+  /** Détail du calcul du plafond (colonnes C/D du fichier importé), null si
+   * absent de ce fichier ou chargé via un autre fichier (ex. "Relances SMS
+   * des Spelc", qui ne fournit que le total). */
+  adherentsGratuits: number | null;
+  achatsSupplementaires: number | null;
 }
 
 export interface EfficaciteRelanceRow {

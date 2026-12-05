@@ -107,7 +107,10 @@ export async function loadSmsQuotaWorkbook(buffer: Buffer): Promise<{ count: num
   const wb = await loadWorkbook(buffer);
   const sheet = wb.worksheets[0];
 
-  const insert = db.prepare("INSERT INTO ref_sms_quota (spelc, credits, updated_at) VALUES (?, ?, datetime('now'))");
+  const insert = db.prepare(
+    `INSERT INTO ref_sms_quota (spelc, credits, adherents_gratuits, achats_supplementaires, updated_at)
+     VALUES (?, ?, ?, ?, datetime('now'))`
+  );
   let count = 0;
   const tx = db.transaction(() => {
     db.prepare("DELETE FROM ref_sms_quota").run();
@@ -116,24 +119,29 @@ export async function loadSmsQuotaWorkbook(buffer: Buffer): Promise<{ count: num
       const spelc = normalizeCellValue(row.getCell(2).value); // colonne B
       if (spelc == null || String(spelc).trim() === "") return;
 
+      const cNum = Number(normalizeCellValue(row.getCell(3).value)); // colonne C ("Adhérents déclarés gratuits")
+      const dNum = Number(normalizeCellValue(row.getCell(4).value)); // colonne D ("Achats SMS supplémentaires")
       const celluleE = normalizeCellValue(row.getCell(5).value); // colonne E ("Total crédits SMS")
       let creditsNum = Number(celluleE);
       // Repli : certaines lignes utilisent une formule Excel partagée sans
       // valeur mise en cache quand le résultat vaut 0 (vu sur le fichier du
       // 2026-12-05 pour les Spelc à 0 adhérent déclaré) — recalculée alors
-      // depuis C ("Adhérents déclarés gratuits") et D ("Achats SMS
-      // supplémentaires"), toutes deux des valeurs numériques directes, pas
-      // des formules. Sans ce repli, ces Spelc disparaissaient de la table
-      // au lieu d'y être avec un plafond à 0 (une ligne absente équivaut à
+      // depuis C et D, toutes deux des valeurs numériques directes, pas des
+      // formules. Sans ce repli, ces Spelc disparaissaient de la table au
+      // lieu d'y être avec un plafond à 0 (une ligne absente équivaut à
       // AUCUN plafond, donc des envois illimités — l'inverse de l'intention
       // pour un Spelc à 0 crédit).
       if (!Number.isFinite(creditsNum)) {
-        const c = Number(normalizeCellValue(row.getCell(3).value));
-        const d = Number(normalizeCellValue(row.getCell(4).value));
-        creditsNum = ((Number.isFinite(c) ? c : 0) + (Number.isFinite(d) ? d : 0)) * MULTIPLICATEUR_CREDITS_PAR_ADHERENT;
+        creditsNum =
+          ((Number.isFinite(cNum) ? cNum : 0) + (Number.isFinite(dNum) ? dNum : 0)) * MULTIPLICATEUR_CREDITS_PAR_ADHERENT;
       }
       if (!Number.isFinite(creditsNum)) return;
-      insert.run(String(spelc).trim(), Math.round(creditsNum));
+      insert.run(
+        String(spelc).trim(),
+        Math.round(creditsNum),
+        Number.isFinite(cNum) ? Math.round(cNum) : null,
+        Number.isFinite(dNum) ? Math.round(dNum) : null
+      );
       count++;
     });
   });
