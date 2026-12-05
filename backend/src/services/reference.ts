@@ -78,10 +78,17 @@ export async function loadDepartementsWorkbook(buffer: Buffer): Promise<{ depart
 }
 
 /**
- * Plafond de crédits SMS par Spelc : nom du Spelc en colonne B, crédits
- * alloués en colonne D (format fourni par la fédération — colonnes A/C
- * (départements, nombre de cotisations) et le reste de la feuille, dont le
- * récapitulatif des crédits totaux achetés, ne sont pas utilisés ici).
+ * Plafond de crédits SMS par Spelc : nom du Spelc en colonne B, PLAFOND
+ * TOTAL en colonne E ("Total crédits SMS" — en-tête du fichier réel fourni
+ * par la fédération, colonnes A/B/C/D/E = Départements / Syndicats
+ * adhérents / Adhérents déclarés gratuits / Achats SMS supplémentaires /
+ * Total crédits SMS). La colonne D n'est PAS le plafond alloué : elle ne
+ * couvre que l'éventuel ACHAT SUPPLÉMENTAIRE au-delà de l'allocation
+ * gratuite de base, donc vide pour la plupart des Spelc (confondue avec le
+ * plafond total dans une version antérieure de ce code, qui ne chargeait
+ * alors que les quelques Spelc ayant acheté un supplément — 4 sur 43 lors
+ * du chargement du 2026-12-05 — avec en plus la mauvaise valeur pour ces
+ * 4-là).
  *
  * Lecture par position de colonne directe (row.getCell), PAS via
  * rowsAsObjects()/Object.values() : le fichier réel fourni contient des
@@ -91,6 +98,11 @@ export async function loadDepartementsWorkbook(buffer: Buffer): Promise<{ depart
  *
  * Remplacement intégral à chaque chargement, voir loadDepartementsWorkbook.
  */
+// Coïncidence avec BREVO_CREDITS_PER_SEGMENT_FR_ALPHA (lib/smsSegments.ts) :
+// même valeur, mais sans lien — ici c'est la formule propre au fichier de la
+// fédération (colonne E = (C+D) x 4.5), pas notre estimation de coût Brevo.
+const MULTIPLICATEUR_CREDITS_PAR_ADHERENT = 4.5;
+
 export async function loadSmsQuotaWorkbook(buffer: Buffer): Promise<{ count: number }> {
   const wb = await loadWorkbook(buffer);
   const sheet = wb.worksheets[0];
@@ -102,9 +114,24 @@ export async function loadSmsQuotaWorkbook(buffer: Buffer): Promise<{ count: num
     sheet.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return; // en-tête
       const spelc = normalizeCellValue(row.getCell(2).value); // colonne B
-      const credits = normalizeCellValue(row.getCell(4).value); // colonne D
-      if (spelc == null || String(spelc).trim() === "" || credits == null || credits === "") return;
-      const creditsNum = Number(credits);
+      if (spelc == null || String(spelc).trim() === "") return;
+
+      const celluleE = normalizeCellValue(row.getCell(5).value); // colonne E ("Total crédits SMS")
+      let creditsNum = Number(celluleE);
+      // Repli : certaines lignes utilisent une formule Excel partagée sans
+      // valeur mise en cache quand le résultat vaut 0 (vu sur le fichier du
+      // 2026-12-05 pour les Spelc à 0 adhérent déclaré) — recalculée alors
+      // depuis C ("Adhérents déclarés gratuits") et D ("Achats SMS
+      // supplémentaires"), toutes deux des valeurs numériques directes, pas
+      // des formules. Sans ce repli, ces Spelc disparaissaient de la table
+      // au lieu d'y être avec un plafond à 0 (une ligne absente équivaut à
+      // AUCUN plafond, donc des envois illimités — l'inverse de l'intention
+      // pour un Spelc à 0 crédit).
+      if (!Number.isFinite(creditsNum)) {
+        const c = Number(normalizeCellValue(row.getCell(3).value));
+        const d = Number(normalizeCellValue(row.getCell(4).value));
+        creditsNum = ((Number.isFinite(c) ? c : 0) + (Number.isFinite(d) ? d : 0)) * MULTIPLICATEUR_CREDITS_PAR_ADHERENT;
+      }
       if (!Number.isFinite(creditsNum)) return;
       insert.run(String(spelc).trim(), Math.round(creditsNum));
       count++;
