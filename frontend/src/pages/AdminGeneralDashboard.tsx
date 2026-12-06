@@ -201,6 +201,8 @@ function ParametresPanel() {
         {smsSenderMsg && <p className="mt-2 text-sm text-slate-600">{smsSenderMsg}</p>}
       </Card>
 
+      <PrestataireSmsPanel />
+
       <Card
         title="Rapprochement approximatif adhérents"
         subtitle="Nombre de caractères de différence toléré (nom ET prénom, nom de naissance inclus) pour suggérer un rapprochement entre un adhérent et une personne des émargements, lorsque la correspondance exacte échoue. Un seuil plus élevé retrouve davantage de cas mais augmente le risque de rapprochement ambigu (donc jamais appliqué automatiquement)."
@@ -232,6 +234,125 @@ function ParametresPanel() {
       <ReinitialiserPanel />
       <DisponibiliteSitePanel />
     </div>
+  );
+}
+
+/**
+ * Choix du prestataire SMS actif (Brevo ou SMSenvoi, voir services/smsProvider.ts
+ * côté backend) et identifiants SMSenvoi — le mail reste toujours sur Brevo,
+ * seul l'envoi SMS est basculable. La clé API Brevo et le sender ID restent
+ * configurés plus haut, communs aux deux prestataires (le sender SMSenvoi
+ * réutilise le même sender ID alphanumérique).
+ */
+function PrestataireSmsPanel() {
+  const [activeProvider, setActiveProvider] = useState<"Brevo" | "SMSenvoi">("Brevo");
+  const [smsenvoiConfigured, setSmsenvoiConfigured] = useState(false);
+  const [smsenvoiEmail, setSmsenvoiEmail] = useState<string | null>(null);
+  const [emailInput, setEmailInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function refresh() {
+    api
+      .get<{ activeProvider: "Brevo" | "SMSenvoi"; smsenvoiConfigured: boolean; smsenvoiEmail: string | null }>(
+        "/admin/sms-provider-settings",
+      )
+      .then((r) => {
+        setActiveProvider(r.activeProvider);
+        setSmsenvoiConfigured(r.smsenvoiConfigured);
+        setSmsenvoiEmail(r.smsenvoiEmail);
+      });
+  }
+  useEffect(refresh, []);
+
+  async function changeProvider(next: "Brevo" | "SMSenvoi") {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const r = await api.put<{ activeProvider: "Brevo" | "SMSenvoi" }>("/admin/sms-provider-settings", {
+        activeProvider: next,
+      });
+      setActiveProvider(r.activeProvider);
+      setMessage(`Prestataire SMS actif : ${r.activeProvider}.`);
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCredentials() {
+    setMessage(null);
+    try {
+      const r = await api.put<{ smsenvoiConfigured: boolean; smsenvoiEmail: string | null }>(
+        "/admin/sms-provider-settings",
+        { smsenvoiEmail: emailInput, smsenvoiPassword: passwordInput },
+      );
+      setSmsenvoiConfigured(r.smsenvoiConfigured);
+      setSmsenvoiEmail(r.smsenvoiEmail);
+      setEmailInput("");
+      setPasswordInput("");
+      setMessage("Identifiants SMSenvoi enregistrés.");
+    } catch (err) {
+      setMessage((err as Error).message);
+    }
+  }
+
+  return (
+    <Card
+      title="Prestataire SMS"
+      subtitle="Le mail reste toujours envoyé via Brevo. Seul l'envoi SMS peut être basculé entre Brevo et SMSenvoi (smsenvoi.com) — par exemple pour comparer les taux de délivrabilité."
+    >
+      <div className="flex items-center gap-2">
+        <select
+          className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          value={activeProvider}
+          disabled={busy}
+          onChange={(e) => changeProvider(e.target.value as "Brevo" | "SMSenvoi")}
+        >
+          <option value="Brevo">Brevo</option>
+          <option value="SMSenvoi">SMSenvoi</option>
+        </select>
+        <span className="text-sm text-slate-500">
+          Prestataire SMS actuellement utilisé pour l'envoi des campagnes et tests SMS.
+        </span>
+      </div>
+
+      <div className="mt-4 border-t border-slate-200 pt-4">
+        <p className="mb-2 text-sm font-medium text-slate-700">Identifiants SMSenvoi</p>
+        <p className="mb-2 text-xs text-slate-500">
+          {smsenvoiConfigured
+            ? `Configurés (compte "${smsenvoiEmail}"). `
+            : "Non configurés — SMSenvoi ne peut pas être sélectionné comme prestataire actif sans identifiants valides. "}
+          Email et mot de passe du compte SMSenvoi (identiques à ceux utilisés sur smsenvoi.com).
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="email"
+            placeholder="Email SMSenvoi"
+            className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={emailInput}
+            onChange={(e) => setEmailInput(e.target.value)}
+          />
+          <input
+            type="password"
+            placeholder="Mot de passe SMSenvoi"
+            className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={passwordInput}
+            onChange={(e) => setPasswordInput(e.target.value)}
+          />
+          <button
+            disabled={!emailInput || !passwordInput}
+            className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+            onClick={saveCredentials}
+          >
+            Enregistrer
+          </button>
+        </div>
+      </div>
+      {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
+    </Card>
   );
 }
 

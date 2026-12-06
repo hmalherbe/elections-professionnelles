@@ -15,6 +15,8 @@ import {
 } from "../services/reference.js";
 import { getTestContactSettings, setSetting, isSiteDisabled, setSiteDisabled } from "../services/settings.js";
 import { isBrevoApiKeyConfigured, maskedBrevoApiKey, saveBrevoApiKey, getGlobalSmsSender, setGlobalSmsSender } from "../services/brevo.js";
+import { isSmsenvoiConfigured, saveSmsenvoiCredentials, getSmsenvoiEmail } from "../services/smsenvoi.js";
+import { getActiveSmsProvider, setActiveSmsProvider } from "../services/smsProvider.js";
 import { smsQuotaStatus } from "../services/smsQuota.js";
 import { isValidSmsSender } from "../lib/smsSender.js";
 import { getFuzzyMatchThreshold, setFuzzyMatchThreshold } from "../services/fuzzyMatching.js";
@@ -324,6 +326,48 @@ router.put("/brevo-settings", (req, res) => {
   if (trimmedKey) saveBrevoApiKey(trimmedKey);
   if (smsSender !== undefined) setGlobalSmsSender(smsSender);
   res.json({ configured: isBrevoApiKeyConfigured(), maskedKey: maskedBrevoApiKey(), smsSender: getGlobalSmsSender() });
+});
+
+/**
+ * Prestataire d'envoi SMS actif (Brevo ou SMSenvoi, voir
+ * services/smsProvider.ts) et identifiants SMSenvoi — le mail reste
+ * toujours sur Brevo, seul l'envoi SMS est basculable. Les identifiants
+ * SMSenvoi (email + mot de passe du compte) sont stockés chiffrés au repos,
+ * comme la clé API Brevo (voir services/smsenvoi.ts).
+ */
+router.get("/sms-provider-settings", (_req, res) => {
+  res.json({
+    activeProvider: getActiveSmsProvider(),
+    smsenvoiConfigured: isSmsenvoiConfigured(),
+    smsenvoiEmail: getSmsenvoiEmail(),
+  });
+});
+
+router.put("/sms-provider-settings", (req, res) => {
+  const { activeProvider, smsenvoiEmail, smsenvoiPassword } = req.body ?? {};
+  if (activeProvider !== undefined && activeProvider !== "Brevo" && activeProvider !== "SMSenvoi") {
+    res.status(400).json({ error: 'activeProvider doit être "Brevo" ou "SMSenvoi".' });
+    return;
+  }
+  if ((smsenvoiEmail !== undefined) !== (smsenvoiPassword !== undefined)) {
+    res.status(400).json({ error: "smsenvoiEmail et smsenvoiPassword doivent être fournis ensemble." });
+    return;
+  }
+  if (smsenvoiEmail !== undefined) {
+    const trimmedEmail = typeof smsenvoiEmail === "string" ? smsenvoiEmail.trim() : "";
+    const trimmedPassword = typeof smsenvoiPassword === "string" ? smsenvoiPassword : "";
+    if (!trimmedEmail || !trimmedPassword) {
+      res.status(400).json({ error: "Email et mot de passe SMSenvoi requis." });
+      return;
+    }
+    saveSmsenvoiCredentials(trimmedEmail, trimmedPassword);
+  }
+  if (activeProvider !== undefined) setActiveSmsProvider(activeProvider);
+  res.json({
+    activeProvider: getActiveSmsProvider(),
+    smsenvoiConfigured: isSmsenvoiConfigured(),
+    smsenvoiEmail: getSmsenvoiEmail(),
+  });
 });
 
 /**

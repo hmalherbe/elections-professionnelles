@@ -1,10 +1,16 @@
 import dayjs from "dayjs";
 import { db } from "../db/index.js";
 import { fetchEmailEvents, fetchSmsEvents, getBrevoApiKey, type BrevoEmailEvent, type BrevoSmsEvent } from "./brevo.js";
+import { fetchSmsenvoiOrderStatus, toCanonicalDeliveryStatus } from "./smsenvoi.js";
 
 export interface RelanceTrackingInput {
   ownerUserId: number;
   type: "mail" | "sms";
+  /** Prestataire ayant réellement traité cet envoi ("Brevo" ou "SMSenvoi",
+   * voir services/smsProvider.ts) — détermine comment sonder ensuite le
+   * statut de livraison (voir refreshPendingRelanceTracking ci-dessous).
+   * Toujours "Brevo" pour un mail (seul le SMS est basculable). */
+  provider?: string;
   /** Nom du Spelc concerné, ou "PSA" pour une relance PSA. */
   scope: string;
   campagneTag: string;
@@ -33,11 +39,12 @@ export interface RelanceTrackingInput {
 export function insertRelanceTracking(entry: RelanceTrackingInput): void {
   db.prepare(
     `INSERT INTO relance_tracking
-       (owner_user_id, type, scope, campagne_tag, nom, prenom, contact, test_mode, send_ok, message_id, error_message, credits, estimated_credits)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (owner_user_id, type, provider, scope, campagne_tag, nom, prenom, contact, test_mode, send_ok, message_id, error_message, credits, estimated_credits)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     entry.ownerUserId,
     entry.type,
+    entry.provider ?? "Brevo",
     entry.scope,
     entry.campagneTag,
     entry.nom,
@@ -76,6 +83,7 @@ export interface RelanceTrackingRow {
   created_at: string;
   owner_user_id: number;
   type: "mail" | "sms";
+  provider: string;
   scope: string;
   campagne_tag: string;
   nom: string;
@@ -331,20 +339,49 @@ export async function refreshPendingRelanceTracking(
   const rows = pendingRows(filter);
   if (!rows.length) return { checked: 0, updated: 0 };
 
+  let updated = 0;
+
+  // SMSenvoi (voir services/smsProvider.ts) : pas de notion de tag de
+  // campagne côté API, le statut se sonde individuellement par order_id
+  // (message_id de cette ligne) — contrairement à Brevo ci-dessous, groupé
+  // par tag pour limiter le nombre d'appels.
+  const smsenvoiRows = rows.filter((r) => r.type === "sms" && r.provider === "SMSenvoi");
+  for (const row of smsenvoiRows) {
+    if (!row.message_id) {
+      touchLastChecked(row.id);
+      continue;
+    }
+    const recipients = await fetchSmsenvoiOrderStatus(row.message_id);
+    const match = recipients.find((r) => r.destination.replace(/[^0-9]/g, "").endsWith(row.contact.replace(/[^0-9]/g, "")));
+    if (!match) {
+      touchLastChecked(row.id);
+      continue;
+    }
+    const status = toCanonicalDeliveryStatus(match.status);
+    if (!status) {
+      touchLastChecked(row.id);
+      continue;
+    }
+    applyUpdate(row.id, status, false);
+    updated++;
+  }
+
+  const brevoRows = rows.filter((r) => !(r.type === "sms" && r.provider === "SMSenvoi"));
+  if (!brevoRows.length) return { checked: rows.length, updated };
+
   // Clé API Brevo unique pour tous les syndicats (voir services/brevo.ts) :
   // plus besoin de regrouper par owner_user_id pour retrouver la clé de
   // chacun, une seule suffit pour l'ensemble des lignes en attente.
   const apiKey = getBrevoApiKey();
-  if (!apiKey) return { checked: 0, updated: 0 };
+  if (!apiKey) return { checked: rows.length, updated };
 
   const byTag = new Map<string, RelanceTrackingRow[]>();
-  for (const r of rows) {
+  for (const r of brevoRows) {
     const key = `${r.type}::${r.campagne_tag}`;
     if (!byTag.has(key)) byTag.set(key, []);
     byTag.get(key)!.push(r);
   }
 
-  let updated = 0;
   const endDate = dayjs().format("YYYY-MM-DD");
 
   for (const tagRows of byTag.values()) {

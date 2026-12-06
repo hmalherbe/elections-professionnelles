@@ -6,7 +6,8 @@ import dayjs from "dayjs";
 import { requireAuth, requireRole, canAccessSpelc } from "../middleware/auth.js";
 import { renderTemplate, buildIfTestCases, type TemplateFields } from "../lib/template.js";
 import { wrapEmailHtml, ensureSiteLink } from "../lib/emailLayout.js";
-import { sendBrevoEmails, sendBrevoSms, fetchAccountInfo, getBrevoApiKey, getGlobalSmsSender, sleep } from "../services/brevo.js";
+import { sendBrevoEmails, fetchAccountInfo, getBrevoApiKey, sleep } from "../services/brevo.js";
+import { sendSms, checkSmsProviderReady } from "../services/smsProvider.js";
 import { currentImportIds, currentImportIdsAsOf } from "../services/stats.js";
 import { runImport } from "../services/imports.js";
 import { parseEmargementsJson } from "../parsers/emargements.js";
@@ -484,18 +485,6 @@ function resolveTestContact(spelc: string): { testEmail: string | null; testMobi
 }
 
 /**
- * Expéditeur SMS unique, partagé par tous les Spelcs (réglé par l'admin
- * général, onglet "Paramètres" — voir /admin/brevo-settings) : la France
- * exige qu'un sender ID alphanumérique soit préenregistré/validé dans le
- * compte Brevo pour chaque valeur envoyée, donc un seul sender partagé évite
- * d'avoir à en enregistrer un par Spelc. Retourne null si l'admin général ne
- * l'a pas encore configuré.
- */
-function resolveSmsSender(): string | null {
-  return getGlobalSmsSender();
-}
-
-/**
  * Une personne est ciblée par une relance si elle est retrouvée dans les
  * émargements d'AU MOINS un des deux scrutins et n'y a pas encore voté. Un
  * adhérent absent des deux listes d'émargement (nom/prénom non reconnu, ou
@@ -580,14 +569,9 @@ router.post("/templates/sms/test", requireRole("admin_spelc", "admin_general"), 
     res.status(400).json({ error: "Renseigner le numéro de mobile." });
     return;
   }
-  const apiKey = getBrevoApiKey();
-  if (!apiKey) {
-    res.status(400).json({ error: "Clé API Brevo non configurée (contactez l'administrateur général)." });
-    return;
-  }
-  const smsSender = resolveSmsSender();
-  if (!smsSender) {
-    res.status(400).json({ error: "Expéditeur SMS non configuré (contactez l'administrateur général)." });
+  const readyError = checkSmsProviderReady();
+  if (readyError) {
+    res.status(400).json({ error: readyError.error });
     return;
   }
   if (smsQuotaStatus(spelc).reached) {
@@ -602,17 +586,15 @@ router.post("/templates/sms/test", requireRole("admin_spelc", "admin_general"), 
   const fields = templateFieldsFor(recipient, spelc, "sms");
   const campagneTag = smsCampagneTag(spelc, "test-modele");
   const content = renderTemplate(String(body), fields, "text");
-  const result = await sendBrevoSms({
-    apiKey,
+  const result = await sendSms({
     recipients: [normalizeFrenchMobile(testMobile)],
     content,
     tag: campagneTag,
-    sender: smsSender,
   });
   appendRelanceLog({
     timestamp: new Date().toISOString(),
     type: "sms",
-    provider: "Brevo",
+    provider: result.provider,
     scope: spelc,
     campagneTag,
     nom: recipient.nom,
@@ -624,6 +606,7 @@ router.post("/templates/sms/test", requireRole("admin_spelc", "admin_general"), 
   insertRelanceTracking({
     ownerUserId: req.user!.id,
     type: "sms",
+    provider: result.provider,
     scope: spelc,
     campagneTag,
     nom: recipient.nom,
@@ -937,14 +920,9 @@ router.post("/campaigns/email", requireRole("admin_spelc"), async (req, res) => 
 router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
   const spelc = req.user!.spelc!;
   const { onlyNonVotants = true } = req.body ?? {};
-  const apiKey = getBrevoApiKey();
-  if (!apiKey) {
-    res.status(400).json({ error: "Clé API Brevo non configurée (contactez l'administrateur général)." });
-    return;
-  }
-  const smsSender = resolveSmsSender();
-  if (!smsSender) {
-    res.status(400).json({ error: "Expéditeur SMS non configuré (contactez l'administrateur général)." });
+  const readyError = checkSmsProviderReady();
+  if (readyError) {
+    res.status(400).json({ error: readyError.error });
     return;
   }
   if (smsQuotaStatus(spelc).reached) {
@@ -1009,19 +987,17 @@ router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
       quotaReached = true;
       break;
     }
-    const result = await sendBrevoSms({
-      apiKey,
+    const result = await sendSms({
       recipients: [contact],
       content,
       tag: campagneTag,
-      sender: smsSender,
     });
     sent += result.sent;
     errors += result.errors;
     appendRelanceLog({
       timestamp: new Date().toISOString(),
       type: "sms",
-      provider: "Brevo",
+      provider: result.provider,
       scope: spelc,
       campagneTag,
       nom: r.nom,
@@ -1033,6 +1009,7 @@ router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
     insertRelanceTracking({
       ownerUserId: req.user!.id,
       type: "sms",
+      provider: result.provider,
       scope: spelc,
       campagneTag,
       nom: r.nom,

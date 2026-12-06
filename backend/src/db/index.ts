@@ -338,6 +338,13 @@ export function migrate(): void {
   // colonnes (ex. via la carte "Relances SMS des Spelc").
   addColumnIfMissing("ref_sms_quota", "adherents_gratuits", "INTEGER");
   addColumnIfMissing("ref_sms_quota", "achats_supplementaires", "INTEGER");
+  // Second prestataire SMS basculable (voir services/smsProvider.ts) : quel
+  // prestataire a réellement traité cet envoi, pour savoir comment le
+  // sonder ensuite (fetchSmsEvents pour Brevo par tag de campagne,
+  // fetchSmsenvoiOrderStatus pour SMSenvoi par order_id individuel). "Brevo"
+  // par défaut pour les lignes déjà existantes (mail y compris, resté
+  // toujours Brevo).
+  addColumnIfMissing("relance_tracking", "provider", "TEXT NOT NULL DEFAULT 'Brevo'");
 
   migrateScopeIncludesGeneral();
   migrateFuzzyMatchesToIdentity();

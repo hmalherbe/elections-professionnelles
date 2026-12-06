@@ -12,3 +12,13 @@ export function normalizeFrenchMobile(raw: string): string {
   if (digits.startsWith("0")) return `33${digits.slice(1)}`;
   return digits;
 }
+
+/**
+ * Contrairement à Brevo, l'API SMSenvoi exige le "+" devant l'indicatif pays
+ * (+333471234567 plutôt que 333471234567, voir doc "SMS send API" —
+ * services/smsenvoi.ts). Prend un contact déjà normalisé par
+ * normalizeFrenchMobile() ci-dessus.
+ */
+export function toSmsenvoiFormat(normalizedMobile: string): string {
+  return normalizedMobile.startsWith("+") ? normalizedMobile : `+${normalizedMobile}`;
+}
