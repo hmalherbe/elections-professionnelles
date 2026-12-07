@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
@@ -794,22 +794,58 @@ function DocumentsAdminPanel() {
   );
 }
 
+/**
+ * Agrège, tous académies confondues, les totaux CCMI (1er degré) et CCMA
+ * (2nd degré) restreints aux adhérents — déjà calculés par académie dans le
+ * TCD national (participation-tree), donc pas de nouvel appel API : on
+ * resomme simplement les totaux de chaque académie (pas ceux de ses Spelcs,
+ * qui redondent les mêmes émargements, voir services/stats.ts#buildTree).
+ */
+function sommeAdherentsCcmiCcma(tree: AcademieNode[]): { votants: number; nonVotants: number } {
+  return tree.reduce(
+    (acc, node) => {
+      const votants = node.adherentsVotantsCcmi + node.adherentsVotantsCcma;
+      const inscrits = node.adherentsInscritsCcmi + node.adherentsInscritsCcma;
+      return { votants: acc.votants + votants, nonVotants: acc.nonVotants + (inscrits - votants) };
+    },
+    { votants: 0, nonVotants: 0 }
+  );
+}
+
 function VueNationale() {
   const [tree, setTree] = useState<AcademieNode[]>([]);
   const [camembert, setCamembert] = useState({ votants: 0, nonVotants: 0 });
+  const [camembertAdherentsCcmep, setCamembertAdherentsCcmep] = useState({ votants: 0, nonVotants: 0 });
   const [courbe, setCourbe] = useState<CourbePoint[]>([]);
 
   useEffect(() => {
     api.get<{ tree: AcademieNode[] }>("/stats/participation-tree").then((r) => setTree(r.tree));
     api.get<{ votants: number; nonVotants: number }>("/stats/camembert?scope=national").then(setCamembert);
+    api
+      .get<{ votants: number; nonVotants: number }>("/stats/camembert-adherents?scope=national")
+      .then(setCamembertAdherentsCcmep);
     api.get<{ points: CourbePoint[] }>("/stats/courbe?scope=national").then((r) => setCourbe(r.points));
   }, []);
+
+  const ccmiCcmaAdherents = useMemo(() => sommeAdherentsCcmiCcma(tree), [tree]);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <CamembertCard title="Participation CCMMEP (national)" votants={camembert.votants} nonVotants={camembert.nonVotants} />
         <CourbeCard title="Courbe de participation cumulée — CCMMEP" points={courbe} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <CamembertCard
+          title="Adhérents ayant voté au CCMMEP (national)"
+          votants={camembertAdherentsCcmep.votants}
+          nonVotants={camembertAdherentsCcmep.nonVotants}
+        />
+        <CamembertCard
+          title="Adhérents ayant voté — ensemble des scrutins CCMI + CCMA"
+          votants={ccmiCcmaAdherents.votants}
+          nonVotants={ccmiCcmaAdherents.nonVotants}
+        />
       </div>
       <ParticipationMapPanel tree={tree} />
       <PivotTree tree={tree} />
