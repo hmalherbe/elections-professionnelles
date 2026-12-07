@@ -800,6 +800,8 @@ interface ParticipationCroiseeNationale {
   ccmepOnly: number;
   localOnly: number;
   both: number;
+  neither: number;
+  totalAdherents: number;
 }
 
 const PARTICIPATION_CROISEE_VIDE: ParticipationCroiseeNationale = {
@@ -808,6 +810,8 @@ const PARTICIPATION_CROISEE_VIDE: ParticipationCroiseeNationale = {
   ccmepOnly: 0,
   localOnly: 0,
   both: 0,
+  neither: 0,
+  totalAdherents: 0,
 };
 
 function VueNationale() {
@@ -864,6 +868,14 @@ function VueNationale() {
           nonVotants={croisee.both}
           labelVotants="Scrutin local uniquement"
           labelNonVotants="Scrutin local + CCMMEP"
+        />
+        <CamembertCard
+          title="Adhérents n'ayant voté ni au CCMMEP ni au scrutin local"
+          subtitle={`Parmi tous les adhérents (${croisee.totalAdherents.toLocaleString("fr-FR")}).`}
+          votants={croisee.neither}
+          nonVotants={croisee.totalAdherents - croisee.neither}
+          labelVotants="N'a voté nulle part"
+          labelNonVotants="A voté au moins une fois"
         />
       </div>
       <ParticipationMapPanel tree={tree} />

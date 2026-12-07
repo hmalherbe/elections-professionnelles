@@ -539,8 +539,11 @@ router.get("/participation-croisee-nationale", (_req, res) => {
   let ccmepOnly = 0;
   let localOnly = 0;
   let both = 0;
+  let neither = 0;
+  let totalAdherents = 0;
   for (const spelc of spelcs) {
     for (const r of matchedAdherents(spelc)) {
+      totalAdherents++;
       if (r.localMatched) {
         if (r.degreLocal === "1D") {
           inscritsCcmi++;
@@ -555,6 +558,7 @@ router.get("/participation-croisee-nationale", (_req, res) => {
       if (votedNational && votedLocal) both++;
       else if (votedNational) ccmepOnly++;
       else if (votedLocal) localOnly++;
+      else neither++;
     }
   }
   res.json({
@@ -563,6 +567,8 @@ router.get("/participation-croisee-nationale", (_req, res) => {
     ccmepOnly,
     localOnly,
     both,
+    neither,
+    totalAdherents,
   });
 });
 
