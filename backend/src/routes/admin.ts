@@ -516,6 +516,57 @@ router.get("/adherents-import-status", (_req, res) => {
 });
 
 /**
+ * Participation nationale, adhérents uniquement, croisée entre le scrutin
+ * national CCMMEP et les scrutins académiques locaux (CCMI = 1er degré,
+ * CCMA = 2nd degré) — deux scrutins distincts, chacun avec son propre
+ * émargement (voir services/imports.ts#runImport, scrutinTypeFixed). Pas de
+ * moyen de calculer ça nationalement en une seule requête SQL : `emargements`
+ * n'a pas de clé commune entre une ligne nationale et une ligne locale pour
+ * la même personne, seul le rapprochement par identité (nom/prénom/Spelc,
+ * via matchedAdherents) relie les deux — déjà fait, Spelc par Spelc, pour
+ * la carte "Adhérents à relancer" (voir /adherents-import-status ci-dessus),
+ * donc on reprend ce même calcul (plutôt qu'une nouvelle requête nationale
+ * non filtrée par spelc, dont le coût est documenté dans routes/brevo.ts).
+ */
+router.get("/participation-croisee-nationale", (_req, res) => {
+  const spelcs = (db.prepare("SELECT spelc FROM ref_spelc ORDER BY spelc").all() as { spelc: string }[]).map(
+    (r) => r.spelc
+  );
+  let inscritsCcmi = 0;
+  let votantsCcmi = 0;
+  let inscritsCcma = 0;
+  let votantsCcma = 0;
+  let ccmepOnly = 0;
+  let localOnly = 0;
+  let both = 0;
+  for (const spelc of spelcs) {
+    for (const r of matchedAdherents(spelc)) {
+      if (r.localMatched) {
+        if (r.degreLocal === "1D") {
+          inscritsCcmi++;
+          if (r.votantLocal) votantsCcmi++;
+        } else if (r.degreLocal === "2D") {
+          inscritsCcma++;
+          if (r.votantLocal) votantsCcma++;
+        }
+      }
+      const votedNational = Boolean(r.nationalMatched) && Boolean(r.votantNational);
+      const votedLocal = Boolean(r.localMatched) && Boolean(r.votantLocal);
+      if (votedNational && votedLocal) both++;
+      else if (votedNational) ccmepOnly++;
+      else if (votedLocal) localOnly++;
+    }
+  }
+  res.json({
+    ccmi: { inscrits: inscritsCcmi, votants: votantsCcmi },
+    ccma: { inscrits: inscritsCcma, votants: votantsCcma },
+    ccmepOnly,
+    localOnly,
+    both,
+  });
+});
+
+/**
  * Mode maintenance : coupe l'accès au site pour tous les rôles sauf l'admin
  * général (voir index.ts pour l'application effective du blocage, et
  * services/settings.ts pour le détail). GET pour afficher l'état actuel du

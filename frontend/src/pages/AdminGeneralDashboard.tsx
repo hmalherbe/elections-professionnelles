@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
@@ -794,28 +794,27 @@ function DocumentsAdminPanel() {
   );
 }
 
-/**
- * Agrège, tous académies confondues, les totaux CCMI (1er degré) et CCMA
- * (2nd degré) restreints aux adhérents — déjà calculés par académie dans le
- * TCD national (participation-tree), donc pas de nouvel appel API : on
- * resomme simplement les totaux de chaque académie (pas ceux de ses Spelcs,
- * qui redondent les mêmes émargements, voir services/stats.ts#buildTree).
- */
-function sommeAdherentsCcmiCcma(tree: AcademieNode[]): { votants: number; nonVotants: number } {
-  return tree.reduce(
-    (acc, node) => {
-      const votants = node.adherentsVotantsCcmi + node.adherentsVotantsCcma;
-      const inscrits = node.adherentsInscritsCcmi + node.adherentsInscritsCcma;
-      return { votants: acc.votants + votants, nonVotants: acc.nonVotants + (inscrits - votants) };
-    },
-    { votants: 0, nonVotants: 0 }
-  );
+interface ParticipationCroiseeNationale {
+  ccmi: { inscrits: number; votants: number };
+  ccma: { inscrits: number; votants: number };
+  ccmepOnly: number;
+  localOnly: number;
+  both: number;
 }
+
+const PARTICIPATION_CROISEE_VIDE: ParticipationCroiseeNationale = {
+  ccmi: { inscrits: 0, votants: 0 },
+  ccma: { inscrits: 0, votants: 0 },
+  ccmepOnly: 0,
+  localOnly: 0,
+  both: 0,
+};
 
 function VueNationale() {
   const [tree, setTree] = useState<AcademieNode[]>([]);
   const [camembert, setCamembert] = useState({ votants: 0, nonVotants: 0 });
   const [camembertAdherentsCcmep, setCamembertAdherentsCcmep] = useState({ votants: 0, nonVotants: 0 });
+  const [croisee, setCroisee] = useState<ParticipationCroiseeNationale>(PARTICIPATION_CROISEE_VIDE);
   const [courbe, setCourbe] = useState<CourbePoint[]>([]);
 
   useEffect(() => {
@@ -824,10 +823,9 @@ function VueNationale() {
     api
       .get<{ votants: number; nonVotants: number }>("/stats/camembert-adherents?scope=national")
       .then(setCamembertAdherentsCcmep);
+    api.get<ParticipationCroiseeNationale>("/admin/participation-croisee-nationale").then(setCroisee);
     api.get<{ points: CourbePoint[] }>("/stats/courbe?scope=national").then((r) => setCourbe(r.points));
   }, []);
-
-  const ccmiCcmaAdherents = useMemo(() => sommeAdherentsCcmiCcma(tree), [tree]);
 
   return (
     <div className="space-y-4">
@@ -842,9 +840,30 @@ function VueNationale() {
           nonVotants={camembertAdherentsCcmep.nonVotants}
         />
         <CamembertCard
-          title="Adhérents ayant voté — ensemble des scrutins CCMI + CCMA"
-          votants={ccmiCcmaAdherents.votants}
-          nonVotants={ccmiCcmaAdherents.nonVotants}
+          title="Adhérents ayant voté — scrutin local CCMI (1er degré)"
+          votants={croisee.ccmi.votants}
+          nonVotants={croisee.ccmi.inscrits - croisee.ccmi.votants}
+        />
+        <CamembertCard
+          title="Adhérents ayant voté — scrutin local CCMA (2nd degré)"
+          votants={croisee.ccma.votants}
+          nonVotants={croisee.ccma.inscrits - croisee.ccma.votants}
+        />
+        <CamembertCard
+          title="Adhérents ayant voté au CCMMEP mais pas au scrutin local (CCMI/CCMA)"
+          subtitle={`Parmi les adhérents ayant voté au CCMMEP (${(croisee.ccmepOnly + croisee.both).toLocaleString("fr-FR")}).`}
+          votants={croisee.ccmepOnly}
+          nonVotants={croisee.both}
+          labelVotants="CCMMEP uniquement"
+          labelNonVotants="CCMMEP + scrutin local"
+        />
+        <CamembertCard
+          title="Adhérents ayant voté au scrutin local (CCMI/CCMA) mais pas au CCMMEP"
+          subtitle={`Parmi les adhérents ayant voté au scrutin local (${(croisee.localOnly + croisee.both).toLocaleString("fr-FR")}).`}
+          votants={croisee.localOnly}
+          nonVotants={croisee.both}
+          labelVotants="Scrutin local uniquement"
+          labelNonVotants="Scrutin local + CCMMEP"
         />
       </div>
       <ParticipationMapPanel tree={tree} />
