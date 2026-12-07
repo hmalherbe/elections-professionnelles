@@ -19,6 +19,11 @@ import type { SocialLinks } from "../lib/socialLinks";
 const TABS = ["Vue Spelc", "Résultats 2022", "Participation par établissement", "Scrutins", "Adhérents", "Relances adhérents"] as const;
 type Tab = (typeof TABS)[number];
 
+// Désactivation temporaire demandée le 2026-12-07 le temps de finaliser la
+// config du compte SMSenvoi — à retirer (repasser à false) une fois réglé.
+const SMS_SENDING_TEMPORARILY_DISABLED = true;
+const SMS_SENDING_DISABLED_REASON = "Envoi SMS temporairement désactivé (configuration du prestataire en cours).";
+
 export function AdminSpelcDashboard() {
   const { user } = useAuth();
   const spelc = user!.spelc!;
@@ -1291,14 +1296,16 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
           </button>
           <button
             className="rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-60"
-            disabled={sendSmsBusy || Boolean(smsQuota?.reached)}
+            disabled={SMS_SENDING_TEMPORARILY_DISABLED || sendSmsBusy || Boolean(smsQuota?.reached)}
+            title={SMS_SENDING_TEMPORARILY_DISABLED ? SMS_SENDING_DISABLED_REASON : undefined}
             onClick={() => setConfirmSendSms(true)}
           >
             {sendSmsBusy ? "Envoi…" : "Envoyer les SMS"}
           </button>
           <button
             className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
-            disabled={testSmsBusy || Boolean(smsQuota?.reached)}
+            disabled={SMS_SENDING_TEMPORARILY_DISABLED || testSmsBusy || Boolean(smsQuota?.reached)}
+            title={SMS_SENDING_TEMPORARILY_DISABLED ? SMS_SENDING_DISABLED_REASON : undefined}
             onClick={sendTestSms}
           >
             {testSmsBusy ? "Envoi…" : "SMS de test"}
