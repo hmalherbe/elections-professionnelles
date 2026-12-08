@@ -543,6 +543,14 @@ router.get("/participation-croisee-nationale", (_req, res) => {
   let totalAdherents = 0;
   for (const spelc of spelcs) {
     for (const r of matchedAdherents(spelc)) {
+      // "Rapproché" = retrouvé dans au moins un des deux scrutins (national
+      // ou local), pas simplement déposé par le Spelc dans son fichier
+      // adhérents — un adhérent jamais retrouvé nulle part (nom mal
+      // orthographié, doublon, personne non électrice...) n'a aucune donnée
+      // de vote fiable et ne doit pas gonfler le dénominateur "n'a voté nulle
+      // part" ci-dessous.
+      const rapproche = Boolean(r.localMatched) || Boolean(r.nationalMatched);
+      if (!rapproche) continue;
       totalAdherents++;
       if (r.localMatched) {
         if (r.degreLocal === "1D") {
