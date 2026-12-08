@@ -835,7 +835,7 @@ function VoixSpelc2022VsCcmmep2026Card({
     >
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+          <BarChart data={data} margin={{ top: 24, right: 16, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
             <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
             <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
