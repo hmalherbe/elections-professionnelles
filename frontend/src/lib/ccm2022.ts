@@ -1,4 +1,4 @@
-import type { CcmOsEntry } from "../data/ccm2022AcademieMap";
+import type { CcmAcademieMap, CcmOsEntry } from "../data/ccm2022AcademieMap";
 
 export const OS_LABELS: Record<string, string> = {
   CFDT: "Fep-CFDT",
@@ -39,4 +39,23 @@ export function votesFor(entries: CcmOsEntry[], os: string): number {
 
 export function siegesFor(entries: CcmOsEntry[], os: string): number {
   return entries.find((e) => e.os === os)?.sieges ?? 0;
+}
+
+/**
+ * Total national des voix obtenues par une organisation syndicale au CCM
+ * 2022, toutes académies (1er + 2nd degré) et territoires d'outre-mer
+ * confondus — donnée historique figée (voir ccm2022AcademieMap.ts),
+ * utilisée en comparaison avec la participation CCMMEP 2026 (Vue nationale).
+ */
+export function totalVotesNational2022(map: CcmAcademieMap, os: string): number {
+  let total = 0;
+  for (const entry of Object.values(map.academies)) {
+    total += votesFor(entry["1D"], os) + votesFor(entry["2D"], os);
+  }
+  for (const degre of ["1D", "2D"] as const) {
+    for (const entries of Object.values(map.overseas[degre])) {
+      total += votesFor(entries, os);
+    }
+  }
+  return total;
 }

@@ -12,6 +12,8 @@ import { ScrutinsTab } from "../components/ScrutinsTab";
 import { findMailCredits, findSmsCredits, type BrevoPlanEntry } from "./AdminSpelcDashboard";
 import { api, qs } from "../lib/api";
 import { CATEGORICAL } from "../lib/colors";
+import { CCM_2022_ACADEMIE_MAP } from "../data/ccm2022AcademieMap";
+import { totalVotesNational2022 } from "../lib/ccm2022";
 import { parseSqliteUtc } from "../lib/date";
 import type {
   AcademieNode,
@@ -804,6 +806,10 @@ interface ParticipationCroiseeNationale {
   totalAdherents: number;
 }
 
+/** Donnée historique figée, calculée une fois au chargement du module (voir
+ * lib/ccm2022.ts#totalVotesNational2022) — pas besoin d'état ni d'appel API. */
+const VOIX_SPELC_CCMMEP_2022 = totalVotesNational2022(CCM_2022_ACADEMIE_MAP, "SPELC");
+
 const PARTICIPATION_CROISEE_VIDE: ParticipationCroiseeNationale = {
   ccmi: { inscrits: 0, votants: 0 },
   ccma: { inscrits: 0, votants: 0 },
@@ -876,6 +882,14 @@ function VueNationale() {
           nonVotants={croisee.totalAdherents - croisee.neither}
           labelVotants="N'a voté nulle part"
           labelNonVotants="A voté au moins une fois"
+        />
+        <CamembertCard
+          title="Voix Spelc CCMMEP 2022 vs votants CCMMEP 2026"
+          subtitle="Référence historique fixe (2022), sans lien direct avec le scrutin 2026 en cours — comparaison d'ordre de grandeur."
+          votants={VOIX_SPELC_CCMMEP_2022}
+          nonVotants={camembert.votants}
+          labelVotants="Voix Spelc (CCM 2022)"
+          labelNonVotants="Votants CCMMEP (2026, tous électeurs)"
         />
       </div>
       <ParticipationMapPanel tree={tree} />
