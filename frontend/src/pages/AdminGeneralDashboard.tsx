@@ -890,6 +890,7 @@ function VueNationale() {
           nonVotants={camembert.votants}
           labelVotants="Voix Spelc (CCM 2022)"
           labelNonVotants="Votants CCMMEP (2026, tous électeurs)"
+          valueFormat="number"
         />
       </div>
       <ParticipationMapPanel tree={tree} />
