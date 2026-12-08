@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
@@ -810,6 +810,52 @@ interface ParticipationCroiseeNationale {
  * lib/ccm2022.ts#totalVotesNational2022) — pas besoin d'état ni d'appel API. */
 const VOIX_SPELC_CCMMEP_2022 = totalVotesNational2022(CCM_2022_ACADEMIE_MAP, "SPELC");
 
+/**
+ * Comparaison d'ordre de grandeur entre deux scrutins distincts (voix Spelc
+ * CCM 2022 vs votants CCMMEP 2026, tous électeurs) — un histogramme à 2
+ * barres plutôt qu'un anneau, demandé explicitement : contrairement aux
+ * autres anneaux de cette vue, ces deux nombres ne sont pas les deux parts
+ * d'un même total (pas de "pourcentage de" qui aurait un sens).
+ */
+function VoixSpelc2022VsCcmmep2026Card({
+  voixSpelc2022,
+  votantsCcmmep2026,
+}: {
+  voixSpelc2022: number;
+  votantsCcmmep2026: number;
+}) {
+  const data = [
+    { label: "Voix Spelc (CCM 2022)", value: voixSpelc2022 },
+    { label: "Votants CCMMEP (2026, tous électeurs)", value: votantsCcmmep2026 },
+  ];
+  return (
+    <Card
+      title="Voix Spelc CCMMEP 2022 vs votants CCMMEP 2026"
+      subtitle="Référence historique fixe (2022), sans lien direct avec le scrutin 2026 en cours — comparaison d'ordre de grandeur."
+    >
+      <div className="h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+            <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
+            <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
+            <Tooltip formatter={(value) => Number(value).toLocaleString("fr-FR")} />
+            <Bar
+              dataKey="value"
+              name="Effectif"
+              label={{ position: "top", fontSize: 12, formatter: (v: unknown) => Number(v).toLocaleString("fr-FR") }}
+            >
+              {data.map((_, i) => (
+                <Cell key={i} fill={CATEGORICAL[i]} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
 const PARTICIPATION_CROISEE_VIDE: ParticipationCroiseeNationale = {
   ccmi: { inscrits: 0, votants: 0 },
   ccma: { inscrits: 0, votants: 0 },
@@ -883,15 +929,7 @@ function VueNationale() {
           labelVotants="N'a voté nulle part"
           labelNonVotants="A voté au moins une fois"
         />
-        <CamembertCard
-          title="Voix Spelc CCMMEP 2022 vs votants CCMMEP 2026"
-          subtitle="Référence historique fixe (2022), sans lien direct avec le scrutin 2026 en cours — comparaison d'ordre de grandeur."
-          votants={VOIX_SPELC_CCMMEP_2022}
-          nonVotants={camembert.votants}
-          labelVotants="Voix Spelc (CCM 2022)"
-          labelNonVotants="Votants CCMMEP (2026, tous électeurs)"
-          valueFormat="number"
-        />
+        <VoixSpelc2022VsCcmmep2026Card voixSpelc2022={VOIX_SPELC_CCMMEP_2022} votantsCcmmep2026={camembert.votants} />
       </div>
       <ParticipationMapPanel tree={tree} />
       <PivotTree tree={tree} />

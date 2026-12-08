@@ -4,7 +4,7 @@ import { COLOR_NON_VOTANT, COLOR_VOTANT, formatPercent, formatPercentOrDash } fr
 
 const RADIAN = Math.PI / 180;
 
-function renderDonutLabel(total: number, format: "percent" | "number") {
+function renderPercentLabel(total: number) {
   return (props: {
     cx?: number;
     cy?: number;
@@ -16,7 +16,6 @@ function renderDonutLabel(total: number, format: "percent" | "number") {
     const radius = outerRadius + 20;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
-    const text = format === "number" ? value.toLocaleString("fr-FR") : total ? formatPercent(value / total) : "--";
     return (
       <text
         x={x}
@@ -26,7 +25,7 @@ function renderDonutLabel(total: number, format: "percent" | "number") {
         fontSize={13}
         fill="#334155"
       >
-        {text}
+        {total ? formatPercent(value / total) : "--"}
       </text>
     );
   };
@@ -39,7 +38,6 @@ export function CamembertCard({
   labelVotants = "Votants",
   labelNonVotants = "Non votants",
   subtitle,
-  valueFormat = "percent",
 }: {
   title: string;
   votants: number;
@@ -52,10 +50,6 @@ export function CamembertCard({
    * qui ne convient pas à un anneau ne représentant pas un taux de
    * participation classique (ex. part d'un groupe parmi un autre). */
   subtitle?: string;
-  /** Valeur affichée sur chaque part de l'anneau — "percent" (défaut, part
-   * du total) ou "number" (effectif brut), pour un anneau où le pourcentage
-   * n'a pas de sens (ex. comparaison de deux scrutins différents). */
-  valueFormat?: "percent" | "number";
 }) {
   const total = votants + nonVotants;
   const data = [
@@ -79,7 +73,7 @@ export function CamembertCard({
               innerRadius={55}
               outerRadius={85}
               paddingAngle={2}
-              label={renderDonutLabel(total, valueFormat)}
+              label={renderPercentLabel(total)}
               isAnimationActive={false}
             >
               <Cell fill={COLOR_VOTANT} />
