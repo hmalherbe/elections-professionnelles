@@ -26,6 +26,19 @@ function PercentCell({ taux, inscrits, votants }: { taux: number; inscrits: numb
 
 type SortKey = "label" | "inscrits" | "votants" | "taux" | "tauxCcmi" | "tauxCcma" | "adherentsTauxCcmi" | "adherentsTauxCcma";
 
+/**
+ * Masque, pour certaines académies, la ligne Spelc "Non déterminé" (spelc
+ * non résolu sur un émargement — code postal non reconnu) — affichage
+ * uniquement, les émargements concernés restent en base. Même principe que
+ * SPELC_EXCLUS_CREDITS_SMS (carte "Détails crédits SMS par Spelc").
+ */
+const ACADEMIES_MASQUANT_NON_DETERMINE = new Set(["Normandie"]);
+
+function visibleSpelcs(academieLabel: string, spelcs: ParticipationRow[]): ParticipationRow[] {
+  if (!ACADEMIES_MASQUANT_NON_DETERMINE.has(academieLabel)) return spelcs;
+  return spelcs.filter((s) => s.label !== "Non déterminé");
+}
+
 const COLUMNS: { key: SortKey; label: string; defaultDir: "asc" | "desc" }[] = [
   { key: "label", label: "Académie / Spelc", defaultDir: "asc" },
   { key: "inscrits", label: "Inscrits", defaultDir: "desc" },
@@ -166,7 +179,7 @@ export function PivotTree({ tree }: { tree: AcademieNode[] }) {
                   </td>
                 </tr>
                 {open.has(node.label) &&
-                  sortNodes(node.spelcs, sortKey, sortDir).map((s) => (
+                  sortNodes(visibleSpelcs(node.label, node.spelcs), sortKey, sortDir).map((s) => (
                     <tr key={node.label + s.label} className="border-b border-slate-50 bg-slate-50/60">
                       <td className="py-1.5 pl-8 pr-4 text-slate-600">{s.label}</td>
                       <td className="px-4 py-1.5 text-slate-500">{s.inscrits.toLocaleString("fr-FR")}</td>
