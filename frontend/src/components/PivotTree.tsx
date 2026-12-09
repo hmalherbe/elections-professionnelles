@@ -40,10 +40,10 @@ const NON_DETERMINE = "Non déterminé";
  * SMS par Spelc").
  */
 const ACADEMIE_SPELC_EXCLUSIONS: Record<string, Set<string>> = {
-  Bordeaux: new Set(["Quercy Rouergue", NON_DETERMINE]),
+  Bordeaux: new Set(["Quercy-Rouergue", NON_DETERMINE]),
   Créteil: new Set(["Paris"]),
   Dijon: new Set(["Auvergne", "Créteil"]),
-  Nantes: new Set(["Ille et Vilaine"]),
+  Nantes: new Set(["Ille-et-Vilaine"]),
   Normandie: new Set([NON_DETERMINE]),
   Rennes: new Set([NON_DETERMINE]),
 };
