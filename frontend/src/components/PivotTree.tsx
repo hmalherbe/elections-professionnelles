@@ -55,80 +55,6 @@ function visibleSpelcs(academieLabel: string, spelcs: ParticipationRow[]): Parti
   return spelcs.filter((s) => !excluded.has(s.label));
 }
 
-function pct(num: number, den: number): number {
-  return den ? num / den : 0;
-}
-
-/** Fusionne 2 lignes de participation (sommes des effectifs, taux recalculés
- * — jamais la moyenne des 2 taux, qui serait fausse dès que les 2 bases
- * diffèrent). */
-function mergeParticipationRow(a: ParticipationRow, b: ParticipationRow, label: string): ParticipationRow {
-  const inscrits = a.inscrits + b.inscrits;
-  const votants = a.votants + b.votants;
-  const inscritsCcmi = a.inscritsCcmi + b.inscritsCcmi;
-  const votantsCcmi = a.votantsCcmi + b.votantsCcmi;
-  const inscritsCcma = a.inscritsCcma + b.inscritsCcma;
-  const votantsCcma = a.votantsCcma + b.votantsCcma;
-  const adherentsInscritsCcmi = a.adherentsInscritsCcmi + b.adherentsInscritsCcmi;
-  const adherentsVotantsCcmi = a.adherentsVotantsCcmi + b.adherentsVotantsCcmi;
-  const adherentsInscritsCcma = a.adherentsInscritsCcma + b.adherentsInscritsCcma;
-  const adherentsVotantsCcma = a.adherentsVotantsCcma + b.adherentsVotantsCcma;
-  return {
-    label,
-    inscrits,
-    votants,
-    taux: pct(votants, inscrits),
-    inscritsCcmi,
-    votantsCcmi,
-    tauxCcmi: pct(votantsCcmi, inscritsCcmi),
-    inscritsCcma,
-    votantsCcma,
-    tauxCcma: pct(votantsCcma, inscritsCcma),
-    adherentsInscritsCcmi,
-    adherentsVotantsCcmi,
-    adherentsTauxCcmi: pct(adherentsVotantsCcmi, adherentsInscritsCcmi),
-    adherentsInscritsCcma,
-    adherentsVotantsCcma,
-    adherentsTauxCcma: pct(adherentsVotantsCcma, adherentsInscritsCcma),
-  };
-}
-
-const EMPTY_PARTICIPATION_ROW: ParticipationRow = {
-  label: "",
-  inscrits: 0,
-  votants: 0,
-  taux: 0,
-  inscritsCcmi: 0,
-  votantsCcmi: 0,
-  tauxCcmi: 0,
-  inscritsCcma: 0,
-  votantsCcma: 0,
-  tauxCcma: 0,
-  adherentsInscritsCcmi: 0,
-  adherentsVotantsCcmi: 0,
-  adherentsTauxCcmi: 0,
-  adherentsInscritsCcma: 0,
-  adherentsVotantsCcma: 0,
-  adherentsTauxCcma: 0,
-};
-
-/**
- * "Antilles" n'est pas une académie à part entière dans le référentiel —
- * ses chiffres (et sa cascade par Spelc) sont fusionnés dans l'académie
- * "Non déterminé" plutôt que d'apparaître comme une académie à elle seule.
- */
-function mergeAntillesIntoNonDetermine(tree: AcademieNode[]): AcademieNode[] {
-  const antilles = tree.find((n) => n.label === "Antilles");
-  if (!antilles) return tree;
-  const rest = tree.filter((n) => n.label !== "Antilles" && n.label !== NON_DETERMINE);
-  const nonDetermine = tree.find((n) => n.label === NON_DETERMINE);
-  const merged: AcademieNode = {
-    ...mergeParticipationRow(nonDetermine ?? EMPTY_PARTICIPATION_ROW, antilles, NON_DETERMINE),
-    spelcs: [...(nonDetermine?.spelcs ?? []), ...antilles.spelcs],
-  };
-  return [...rest, merged];
-}
-
 const COLUMNS: { key: SortKey; label: string; defaultDir: "asc" | "desc" }[] = [
   { key: "label", label: "Académie / Spelc", defaultDir: "asc" },
   { key: "inscrits", label: "Inscrits", defaultDir: "desc" },
@@ -163,11 +89,10 @@ export function PivotTree({ tree }: { tree: AcademieNode[] }) {
     });
   }
 
-  const mergedTree = mergeAntillesIntoNonDetermine(tree);
-  const allOpen = mergedTree.length > 0 && mergedTree.every((n) => open.has(n.label));
+  const allOpen = tree.length > 0 && tree.every((n) => open.has(n.label));
 
   function toggleAll() {
-    setOpen(allOpen ? new Set() : new Set(mergedTree.map((n) => n.label)));
+    setOpen(allOpen ? new Set() : new Set(tree.map((n) => n.label)));
   }
 
   function toggleSort(key: SortKey) {
@@ -188,7 +113,7 @@ export function PivotTree({ tree }: { tree: AcademieNode[] }) {
     }
   }
 
-  const sortedTree = sortNodes(mergedTree, sortKey, sortDir);
+  const sortedTree = sortNodes(tree, sortKey, sortDir);
 
   return (
     <Card
