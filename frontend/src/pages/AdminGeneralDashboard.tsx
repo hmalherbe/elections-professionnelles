@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
@@ -11,7 +11,7 @@ import { PivotTree } from "../components/PivotTree";
 import { ScrutinsTab } from "../components/ScrutinsTab";
 import { findMailCredits, findSmsCredits, type BrevoPlanEntry } from "./AdminSpelcDashboard";
 import { api, qs } from "../lib/api";
-import { CATEGORICAL } from "../lib/colors";
+import { CATEGORICAL, COLOR_NON_VOTANT, COLOR_VOTANT } from "../lib/colors";
 import { CCM_2022_ACADEMIE_MAP } from "../data/ccm2022AcademieMap";
 import { totalVotesNational2022 } from "../lib/ccm2022";
 import { parseSqliteUtc } from "../lib/date";
@@ -811,27 +811,17 @@ interface ParticipationCroiseeNationale {
 const VOIX_SPELC_CCMMEP_2022 = totalVotesNational2022(CCM_2022_ACADEMIE_MAP, "SPELC");
 
 /**
- * Comparaison d'ordre de grandeur entre deux scrutins distincts (voix Spelc
- * CCM 2022 vs votants CCMMEP 2026, tous électeurs) — un histogramme à 2
- * barres plutôt qu'un anneau, demandé explicitement : contrairement aux
- * autres anneaux de cette vue, ces deux nombres ne sont pas les deux parts
- * d'un même total (pas de "pourcentage de" qui aurait un sens).
+ * Objectif fixe : total national des voix obtenues par le Spelc au CCM 2022
+ * (donnée historique, voir VOIX_SPELC_CCMMEP_2022) — une seule barre, posée
+ * en référence à côté de VoixSpelcVsObjectif2022Card (progression 2026 vers
+ * ce même objectif).
  */
-function VoixSpelc2022VsCcmmep2026Card({
-  voixSpelc2022,
-  votantsCcmmep2026,
-}: {
-  voixSpelc2022: number;
-  votantsCcmmep2026: number;
-}) {
-  const data = [
-    { label: "Voix Spelc (CCM 2022)", value: voixSpelc2022 },
-    { label: "Votants CCMMEP (2026, tous électeurs)", value: votantsCcmmep2026 },
-  ];
+function VoixSpelc2022Card({ voixSpelc2022 }: { voixSpelc2022: number }) {
+  const data = [{ label: "Voix Spelc (CCM 2022)", value: voixSpelc2022 }];
   return (
     <Card
-      title="Voix Spelc CCMMEP 2022 vs votants CCMMEP 2026"
-      subtitle="Référence historique fixe (2022), sans lien direct avec le scrutin 2026 en cours — comparaison d'ordre de grandeur."
+      title="Voix Spelc CCM 2022"
+      subtitle="Référence historique fixe, sans lien direct avec le scrutin 2026 en cours — objectif de mobilisation."
     >
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
@@ -843,12 +833,55 @@ function VoixSpelc2022VsCcmmep2026Card({
             <Bar
               dataKey="value"
               name="Effectif"
+              fill={CATEGORICAL[0]}
               label={{ position: "top", fontSize: 12, formatter: (v: unknown) => Number(v).toLocaleString("fr-FR") }}
-            >
-              {data.map((_, i) => (
-                <Cell key={i} fill={CATEGORICAL[i]} />
-              ))}
-            </Bar>
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Progression de mobilisation des adhérents Spelc (rapprochés) en 2026 :
+ * déjà votants (CCMMEP et/ou scrutin local) empilés sous ceux pas encore
+ * votants (à relancer), avec l'objectif voix Spelc 2022 en ligne de
+ * référence — permet de visualiser d'un coup d'œil l'effort de mobilisation
+ * restant face à ce repère historique.
+ */
+function VoixSpelcVsObjectif2022Card({
+  dejaVote,
+  pasEncoreVote,
+  objectif2022,
+}: {
+  dejaVote: number;
+  pasEncoreVote: number;
+  objectif2022: number;
+}) {
+  const data = [{ label: "Adhérents Spelc (2026, rapprochés)", dejaVote, pasEncoreVote }];
+  return (
+    <Card
+      title="Adhérents Spelc 2026 — progression vers l'objectif 2022"
+      subtitle={`Adhérents rapprochés ayant déjà voté (CCMMEP et/ou scrutin local) vs restant à faire voter, face à l'objectif voix Spelc 2022 (${objectif2022.toLocaleString("fr-FR")}).`}
+    >
+      <div className="h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 24, right: 16, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+            <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
+            <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
+            <Tooltip formatter={(value) => Number(value).toLocaleString("fr-FR")} />
+            <Legend />
+            <ReferenceLine
+              y={objectif2022}
+              stroke={CATEGORICAL[3]}
+              strokeDasharray="6 3"
+              strokeWidth={2}
+              label={{ value: `Objectif 2022 : ${objectif2022.toLocaleString("fr-FR")}`, position: "insideTopRight", fontSize: 11, fill: CATEGORICAL[3] }}
+            />
+            <Bar dataKey="dejaVote" name="Déjà voté" stackId="a" fill={COLOR_VOTANT} />
+            <Bar dataKey="pasEncoreVote" name="Pas encore voté" stackId="a" fill={COLOR_NON_VOTANT} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -929,7 +962,12 @@ function VueNationale() {
           labelVotants="N'a voté nulle part"
           labelNonVotants="A voté au moins une fois"
         />
-        <VoixSpelc2022VsCcmmep2026Card voixSpelc2022={VOIX_SPELC_CCMMEP_2022} votantsCcmmep2026={camembert.votants} />
+        <VoixSpelc2022Card voixSpelc2022={VOIX_SPELC_CCMMEP_2022} />
+        <VoixSpelcVsObjectif2022Card
+          dejaVote={croisee.ccmepOnly + croisee.localOnly + croisee.both}
+          pasEncoreVote={croisee.neither}
+          objectif2022={VOIX_SPELC_CCMMEP_2022}
+        />
       </div>
       <ParticipationMapPanel tree={tree} />
       <PivotTree tree={tree} />
