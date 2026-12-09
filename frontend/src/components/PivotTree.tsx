@@ -12,31 +12,120 @@ function Bar({ taux }: { taux: number }) {
   );
 }
 
-/** Pourcentage compact, avec les effectifs exacts en infobulle — pour les
+/** Effectifs exacts (votants / inscrits), affichés directement — pour les
  * colonnes CCMI/CCMA (électeurs et adhérents), trop nombreuses pour
  * toutes avoir leur propre barre comme la participation globale. Affiche
- * "--" plutôt que "0 %" quand il n'y a aucun inscrit (voir formatPercentOrDash). */
+ * "--" plutôt que "0 %" quand il n'y a aucun inscrit (voir formatPercentOrDash).
+ * Le pourcentage reste visible entre parenthèses, mais ce n'est plus lui
+ * qu'il faut survoler pour voir les effectifs : demandé explicitement, une
+ * infobulle n'étant pas assez visible pour une lecture rapide du tableau. */
 function PercentCell({ taux, inscrits, votants }: { taux: number; inscrits: number; votants: number }) {
   return (
-    <span title={`${votants.toLocaleString("fr-FR")} / ${inscrits.toLocaleString("fr-FR")}`}>
-      {formatPercentOrDash(taux, inscrits)}
+    <span>
+      {votants.toLocaleString("fr-FR")} / {inscrits.toLocaleString("fr-FR")}
+      {inscrits > 0 && <span className="text-slate-400"> ({formatPercentOrDash(taux, inscrits)})</span>}
     </span>
   );
 }
 
 type SortKey = "label" | "inscrits" | "votants" | "taux" | "tauxCcmi" | "tauxCcma" | "adherentsTauxCcmi" | "adherentsTauxCcma";
 
+const NON_DETERMINE = "Non déterminé";
+
 /**
- * Masque, pour certaines académies, la ligne Spelc "Non déterminé" (spelc
- * non résolu sur un émargement — code postal non reconnu) — affichage
- * uniquement, les émargements concernés restent en base. Même principe que
- * SPELC_EXCLUS_CREDITS_SMS (carte "Détails crédits SMS par Spelc").
+ * Masque, pour certaines académies, des lignes Spelc visiblement mal
+ * rattachées (Spelc d'une autre académie, ou spelc non résolu "Non
+ * déterminé") — affichage uniquement, les émargements concernés restent en
+ * base. Même principe que SPELC_EXCLUS_CREDITS_SMS (carte "Détails crédits
+ * SMS par Spelc").
  */
-const ACADEMIES_MASQUANT_NON_DETERMINE = new Set(["Normandie"]);
+const ACADEMIE_SPELC_EXCLUSIONS: Record<string, Set<string>> = {
+  Bordeaux: new Set(["Quercy Rouergue", NON_DETERMINE]),
+  Créteil: new Set(["Paris"]),
+  Dijon: new Set(["Auvergne", "Créteil"]),
+  Nantes: new Set(["Ille et Vilaine"]),
+  Normandie: new Set([NON_DETERMINE]),
+  Rennes: new Set([NON_DETERMINE]),
+};
 
 function visibleSpelcs(academieLabel: string, spelcs: ParticipationRow[]): ParticipationRow[] {
-  if (!ACADEMIES_MASQUANT_NON_DETERMINE.has(academieLabel)) return spelcs;
-  return spelcs.filter((s) => s.label !== "Non déterminé");
+  const excluded = ACADEMIE_SPELC_EXCLUSIONS[academieLabel];
+  if (!excluded) return spelcs;
+  return spelcs.filter((s) => !excluded.has(s.label));
+}
+
+function pct(num: number, den: number): number {
+  return den ? num / den : 0;
+}
+
+/** Fusionne 2 lignes de participation (sommes des effectifs, taux recalculés
+ * — jamais la moyenne des 2 taux, qui serait fausse dès que les 2 bases
+ * diffèrent). */
+function mergeParticipationRow(a: ParticipationRow, b: ParticipationRow, label: string): ParticipationRow {
+  const inscrits = a.inscrits + b.inscrits;
+  const votants = a.votants + b.votants;
+  const inscritsCcmi = a.inscritsCcmi + b.inscritsCcmi;
+  const votantsCcmi = a.votantsCcmi + b.votantsCcmi;
+  const inscritsCcma = a.inscritsCcma + b.inscritsCcma;
+  const votantsCcma = a.votantsCcma + b.votantsCcma;
+  const adherentsInscritsCcmi = a.adherentsInscritsCcmi + b.adherentsInscritsCcmi;
+  const adherentsVotantsCcmi = a.adherentsVotantsCcmi + b.adherentsVotantsCcmi;
+  const adherentsInscritsCcma = a.adherentsInscritsCcma + b.adherentsInscritsCcma;
+  const adherentsVotantsCcma = a.adherentsVotantsCcma + b.adherentsVotantsCcma;
+  return {
+    label,
+    inscrits,
+    votants,
+    taux: pct(votants, inscrits),
+    inscritsCcmi,
+    votantsCcmi,
+    tauxCcmi: pct(votantsCcmi, inscritsCcmi),
+    inscritsCcma,
+    votantsCcma,
+    tauxCcma: pct(votantsCcma, inscritsCcma),
+    adherentsInscritsCcmi,
+    adherentsVotantsCcmi,
+    adherentsTauxCcmi: pct(adherentsVotantsCcmi, adherentsInscritsCcmi),
+    adherentsInscritsCcma,
+    adherentsVotantsCcma,
+    adherentsTauxCcma: pct(adherentsVotantsCcma, adherentsInscritsCcma),
+  };
+}
+
+const EMPTY_PARTICIPATION_ROW: ParticipationRow = {
+  label: "",
+  inscrits: 0,
+  votants: 0,
+  taux: 0,
+  inscritsCcmi: 0,
+  votantsCcmi: 0,
+  tauxCcmi: 0,
+  inscritsCcma: 0,
+  votantsCcma: 0,
+  tauxCcma: 0,
+  adherentsInscritsCcmi: 0,
+  adherentsVotantsCcmi: 0,
+  adherentsTauxCcmi: 0,
+  adherentsInscritsCcma: 0,
+  adherentsVotantsCcma: 0,
+  adherentsTauxCcma: 0,
+};
+
+/**
+ * "Antilles" n'est pas une académie à part entière dans le référentiel —
+ * ses chiffres (et sa cascade par Spelc) sont fusionnés dans l'académie
+ * "Non déterminé" plutôt que d'apparaître comme une académie à elle seule.
+ */
+function mergeAntillesIntoNonDetermine(tree: AcademieNode[]): AcademieNode[] {
+  const antilles = tree.find((n) => n.label === "Antilles");
+  if (!antilles) return tree;
+  const rest = tree.filter((n) => n.label !== "Antilles" && n.label !== NON_DETERMINE);
+  const nonDetermine = tree.find((n) => n.label === NON_DETERMINE);
+  const merged: AcademieNode = {
+    ...mergeParticipationRow(nonDetermine ?? EMPTY_PARTICIPATION_ROW, antilles, NON_DETERMINE),
+    spelcs: [...(nonDetermine?.spelcs ?? []), ...antilles.spelcs],
+  };
+  return [...rest, merged];
 }
 
 const COLUMNS: { key: SortKey; label: string; defaultDir: "asc" | "desc" }[] = [
@@ -73,10 +162,11 @@ export function PivotTree({ tree }: { tree: AcademieNode[] }) {
     });
   }
 
-  const allOpen = tree.length > 0 && tree.every((n) => open.has(n.label));
+  const mergedTree = mergeAntillesIntoNonDetermine(tree);
+  const allOpen = mergedTree.length > 0 && mergedTree.every((n) => open.has(n.label));
 
   function toggleAll() {
-    setOpen(allOpen ? new Set() : new Set(tree.map((n) => n.label)));
+    setOpen(allOpen ? new Set() : new Set(mergedTree.map((n) => n.label)));
   }
 
   function toggleSort(key: SortKey) {
@@ -97,7 +187,7 @@ export function PivotTree({ tree }: { tree: AcademieNode[] }) {
     }
   }
 
-  const sortedTree = sortNodes(tree, sortKey, sortDir);
+  const sortedTree = sortNodes(mergedTree, sortKey, sortDir);
 
   return (
     <Card
