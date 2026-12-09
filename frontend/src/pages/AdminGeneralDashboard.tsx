@@ -860,10 +860,13 @@ function VoixSpelcVsObjectif2022Card({
   objectif2022: number;
 }) {
   const data = [{ label: "Adhérents Spelc (2026, rapprochés)", dejaVote, pasEncoreVote }];
+  const manquant = Math.max(0, objectif2022 - dejaVote);
   return (
     <Card
       title="Adhérents Spelc 2026 — progression vers l'objectif 2022"
-      subtitle={`Adhérents rapprochés ayant déjà voté (CCMMEP et/ou scrutin local) vs restant à faire voter, face à l'objectif voix Spelc 2022 (${objectif2022.toLocaleString("fr-FR")}).`}
+      subtitle={`Adhérents rapprochés ayant déjà voté (CCMMEP et/ou scrutin local) vs restant à faire voter, face à l'objectif voix Spelc 2022 (${objectif2022.toLocaleString("fr-FR")}) — ${
+        manquant > 0 ? `il manque ${manquant.toLocaleString("fr-FR")} vote(s) pour l'atteindre.` : "objectif déjà atteint."
+      }`}
     >
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
@@ -878,7 +881,15 @@ function VoixSpelcVsObjectif2022Card({
               stroke={CATEGORICAL[3]}
               strokeDasharray="6 3"
               strokeWidth={2}
-              label={{ value: `Objectif 2022 : ${objectif2022.toLocaleString("fr-FR")}`, position: "insideTopRight", fontSize: 11, fill: CATEGORICAL[3] }}
+              label={{
+                value:
+                  manquant > 0
+                    ? `Objectif 2022 : ${objectif2022.toLocaleString("fr-FR")} (manque ${manquant.toLocaleString("fr-FR")})`
+                    : `Objectif 2022 : ${objectif2022.toLocaleString("fr-FR")} (atteint)`,
+                position: "insideTopRight",
+                fontSize: 11,
+                fill: CATEGORICAL[3],
+              }}
             />
             <Bar dataKey="dejaVote" name="Déjà voté" stackId="a" fill={COLOR_VOTANT} />
             <Bar dataKey="pasEncoreVote" name="Pas encore voté" stackId="a" fill={COLOR_NON_VOTANT} />
