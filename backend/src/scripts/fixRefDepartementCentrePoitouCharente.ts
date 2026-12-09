@@ -1,10 +1,13 @@
 /**
  * Corrige le référentiel ref_departements (fichier "départements/Spelc/
  * académie" chargé par l'admin général) : toute ligne du Spelc
- * "Centre-Poitou-Charente" rattachée par erreur à l'académie "Normandie"
- * est corrigée vers "Poitiers" (les 2 seules académies valides pour ce
- * Spelc sont Poitiers et Orléans-Tours, voir services/reference.ts
- * spelcAcademies). Affiche les lignes concernées avant correction.
+ * "Centre-Poitou-Charente - Poitiers" rattachée par erreur à l'académie
+ * "Normandie" est corrigée vers "Poitiers" — le référentiel officiel scinde
+ * désormais "Centre-Poitou-Charente" en 2 Spelc distincts, un par académie
+ * ("Centre-Poitou-Charente - Orléans-Tours" / "- Poitiers", voir
+ * scripts/diagSpelcCreditsMismatchs.ts), contrairement au nom unique
+ * "Centre-Poitou-Charente" utilisé (et donc introuvable) par la 1re version
+ * de ce script. Affiche les lignes concernées avant correction.
  *
  * Après exécution, les caches en mémoire du backend EN COURS D'EXÉCUTION
  * (spelcAcademies, soleSpelcForAcademie) ne sont pas affectés par ce
@@ -18,7 +21,7 @@ import { db, migrate } from "../db/index.js";
 
 migrate();
 
-const SPELC = "Centre-Poitou-Charente";
+const SPELC = "Centre-Poitou-Charente - Poitiers";
 const ACADEMIE_FAUTIVE = "Normandie";
 const ACADEMIE_CORRIGEE = "Poitiers";
 
