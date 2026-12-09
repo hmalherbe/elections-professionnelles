@@ -158,33 +158,89 @@ function newTreeAcc(): TreeAcc {
   return { inscrits: 0, votants: 0, raw: emptyDegreAdherentRaw() };
 }
 
-function bumpTreeAcc(acc: TreeAcc, degre: string, votant: number, isAdherent: boolean): void {
+function bumpTreeAcc(acc: TreeAcc, votant: number): void {
   acc.inscrits++;
   acc.votants += votant;
+}
+
+function bumpDegreRaw(raw: DegreAdherentRaw, degre: string, votant: number, isAdherent: boolean): void {
   if (degre === "1D") {
-    acc.raw.inscritsCcmi++;
-    acc.raw.votantsCcmi += votant;
+    raw.inscritsCcmi++;
+    raw.votantsCcmi += votant;
     if (isAdherent) {
-      acc.raw.adherentsInscritsCcmi++;
-      acc.raw.adherentsVotantsCcmi += votant;
+      raw.adherentsInscritsCcmi++;
+      raw.adherentsVotantsCcmi += votant;
     }
   } else if (degre === "2D") {
-    acc.raw.inscritsCcma++;
-    acc.raw.votantsCcma += votant;
+    raw.inscritsCcma++;
+    raw.votantsCcma += votant;
     if (isAdherent) {
-      acc.raw.adherentsInscritsCcma++;
-      acc.raw.adherentsVotantsCcma += votant;
+      raw.adherentsInscritsCcma++;
+      raw.adherentsVotantsCcma += votant;
     }
   }
 }
 
 /**
+ * CCMI (1er degré) / CCMA (2nd degré) par académie, en cascade par Spelc —
+ * calculés à partir des VRAIS scrutins académiques locaux (import
+ * scope='academique' de CETTE académie), pas du fichier national CCMMEP :
+ * CCMMEP et les scrutins locaux CCMI/CCMA sont deux élections distinctes,
+ * chacune avec son propre émargement (voir services/imports.ts#runImport,
+ * scrutinTypeFixed) — une académie sans fichier local importé n'a donc
+ * aucune ligne ici (inscritsCcmi/Ccma restent à 0, affichés "--" côté
+ * frontend) même si son fichier national CCMMEP, lui, est déjà chargé.
+ */
+function localCcmiCcmaByAcademie(
+  academies: string[],
+  adherentSets: Map<string, Set<string>>
+): Map<string, { academie: DegreAdherentRaw; spelcs: Map<string, DegreAdherentRaw> }> {
+  const result = new Map<string, { academie: DegreAdherentRaw; spelcs: Map<string, DegreAdherentRaw> }>();
+  for (const academie of academies) {
+    const academieRaw = emptyDegreAdherentRaw();
+    const spelcRaw = new Map<string, DegreAdherentRaw>();
+    const ids = currentImportIds("academique", academie);
+    if (ids.length > 0) {
+      const placeholders = idsPlaceholder(ids);
+      const rows = db
+        .prepare(
+          `SELECT COALESCE(spelc, 'Non déterminé') AS spelcLabel, spelc, nom_norm AS nomNorm,
+                  prenom_norm AS prenomNorm, nom_naissance_norm AS nomNaissanceNorm, degre, votant
+           FROM emargements WHERE import_id IN (${placeholders})`
+        )
+        .all(...ids) as {
+          spelcLabel: string;
+          spelc: string | null;
+          nomNorm: string;
+          prenomNorm: string;
+          nomNaissanceNorm: string | null;
+          degre: string;
+          votant: number;
+        }[];
+      for (const row of rows) {
+        const isAdherent = electeurMatchesAdherent(adherentSets, row.spelc, row.nomNorm, row.prenomNorm, row.nomNaissanceNorm);
+        bumpDegreRaw(academieRaw, row.degre, row.votant, isAdherent);
+        const s = spelcRaw.get(row.spelcLabel) ?? emptyDegreAdherentRaw();
+        bumpDegreRaw(s, row.degre, row.votant, isAdherent);
+        spelcRaw.set(row.spelcLabel, s);
+      }
+    }
+    result.set(academie, { academie: academieRaw, spelcs: spelcRaw });
+  }
+  return result;
+}
+
+/**
  * TCD participation par académie, en cascade par Spelc (scrutin national
- * CCMMEP). Agrégation faite en JS, en une seule passe sur l'import courant
- * (potentiellement des centaines de milliers de lignes) : une sous-requête
- * SQL corrélée par ligne (voir buildAdherentIdentitySets) deviendrait ici
- * bien trop lente, et comme le backend est mono-thread (Node), toute
- * l'application reste bloquée pendant toute sa durée.
+ * CCMMEP, colonnes "Inscrits"/"Votants"/"Taux de participation"). Agrégation
+ * faite en JS, en une seule passe sur l'import courant (potentiellement des
+ * centaines de milliers de lignes) : une sous-requête SQL corrélée par
+ * ligne (voir buildAdherentIdentitySets) deviendrait ici bien trop lente, et
+ * comme le backend est mono-thread (Node), toute l'application reste
+ * bloquée pendant toute sa durée. Les colonnes CCMI/CCMA, elles, viennent
+ * des vrais scrutins académiques locaux (voir localCcmiCcmaByAcademie) —
+ * une académie n'a jamais plus d'un import local par degré à la fois, donc
+ * une requête par académie reste bornée et rapide.
  */
 export function participationTreeNational(): AcademieNode[] {
   const ids = currentImportIds("national", null);
@@ -194,48 +250,55 @@ export function participationTreeNational(): AcademieNode[] {
   const rows = db
     .prepare(
       `SELECT COALESCE(academie, 'Non déterminé') AS academie, COALESCE(spelc, 'Non déterminé') AS spelcLabel,
-              spelc, nom_norm AS nomNorm, prenom_norm AS prenomNorm, nom_naissance_norm AS nomNaissanceNorm,
-              degre, votant
+              votant
        FROM emargements WHERE import_id IN (${placeholders})`
     )
     .all(...ids) as {
       academie: string;
       spelcLabel: string;
-      spelc: string | null;
-      nomNorm: string;
-      prenomNorm: string;
-      nomNaissanceNorm: string | null;
-      degre: string;
       votant: number;
     }[];
-
-  const adherentSets = buildAdherentIdentitySets();
 
   const academieAcc = new Map<string, TreeAcc>();
   const spelcAccByAcademie = new Map<string, Map<string, TreeAcc>>();
 
   for (const row of rows) {
-    const isAdherent = electeurMatchesAdherent(adherentSets, row.spelc, row.nomNorm, row.prenomNorm, row.nomNaissanceNorm);
-
     const a = academieAcc.get(row.academie) ?? newTreeAcc();
-    bumpTreeAcc(a, row.degre, row.votant, isAdherent);
+    bumpTreeAcc(a, row.votant);
     academieAcc.set(row.academie, a);
 
     const spelcMap = spelcAccByAcademie.get(row.academie) ?? new Map<string, TreeAcc>();
     const s = spelcMap.get(row.spelcLabel) ?? newTreeAcc();
-    bumpTreeAcc(s, row.degre, row.votant, isAdherent);
+    bumpTreeAcc(s, row.votant);
     spelcMap.set(row.spelcLabel, s);
     spelcAccByAcademie.set(row.academie, spelcMap);
   }
 
+  // "Non déterminé" (académie non résolue) n'a pas de scrutin local propre —
+  // on ne cherche un import académique que pour les académies réelles.
+  const academiesReelles = [...academieAcc.keys()].filter((a) => a !== "Non déterminé");
+  const adherentSets = buildAdherentIdentitySets();
+  const localByAcademie = localCcmiCcmaByAcademie(academiesReelles, adherentSets);
+
   return [...academieAcc.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([academie, acc]) => ({
-      ...toParticipationRow(academie, acc.inscrits, acc.votants, acc.raw),
-      spelcs: [...(spelcAccByAcademie.get(academie) ?? new Map<string, TreeAcc>()).entries()]
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([label, s]) => toParticipationRow(label, s.inscrits, s.votants, s.raw)),
-    }));
+    .map(([academie, acc]) => {
+      const local = localByAcademie.get(academie);
+      const spelcMap = spelcAccByAcademie.get(academie) ?? new Map<string, TreeAcc>();
+      // Union des Spelc vus côté national (CCMMEP) et côté scrutin local —
+      // un Spelc présent dans le fichier local mais absent du national (cas
+      // rare, en pratique CCMMEP couvre tous les électeurs) ne doit pas
+      // perdre silencieusement ses chiffres CCMI/CCMA.
+      const spelcLabels = new Set([...spelcMap.keys(), ...(local?.spelcs.keys() ?? [])]);
+      return {
+        ...toParticipationRow(academie, acc.inscrits, acc.votants, local?.academie ?? emptyDegreAdherentRaw()),
+        spelcs: [...spelcLabels].sort((a, b) => a.localeCompare(b)).map((label) => {
+          const s = spelcMap.get(label) ?? newTreeAcc();
+          const localSpelc = local?.spelcs.get(label) ?? emptyDegreAdherentRaw();
+          return toParticipationRow(label, s.inscrits, s.votants, localSpelc);
+        }),
+      };
+    });
 }
 
 export interface ScopeFilter {
