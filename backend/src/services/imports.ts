@@ -87,6 +87,22 @@ export function detectDegreMismatch(items: RawEmargementItem[], expectedDegre: "
   return expectedDegre === "1D" ? "2nd degré" : "1er degré";
 }
 
+/**
+ * Spelc dont les lignes polluent, par erreur du fichier source, l'import
+ * académique local de certaines académies (ex. CNED/Réseau Canopé — code
+ * postal Poitiers — classés par erreur sous le 2nd degré de Normandie ;
+ * "Antilles"/"Mayotte" sous La Réunion) — un import académique FORCE
+ * l'académie de TOUTES ses lignes à celle du fichier (voir forcedAcademie
+ * ci-dessous), donc ces personnes s'y retrouvent nichées même si elles
+ * n'appartiennent pas réellement à cette académie. Exclues directement à
+ * l'import (jamais insérées) plutôt que supprimées après coup : le fichier
+ * source étant réimporté quotidiennement, une suppression manuelle ne
+ * tiendrait qu'un jour.
+ */
+const SPELC_EXCLUS_IMPORT_ACADEMIQUE: Record<string, Set<string>> = {
+  "La Réunion": new Set(["Antilles", "Mayotte"]),
+};
+
 export function runImport(raw: unknown, ctx: ImportContext): ImportResult {
   const items = parseEmargementsJson(raw);
 
@@ -145,6 +161,10 @@ export function runImport(raw: unknown, ctx: ImportContext): ImportResult {
         scrutinTypeFor1D: scrutinsForAcademie.type1d ?? undefined,
         scrutinTypeFor2D: scrutinsForAcademie.type2d ?? undefined,
       });
+
+      if (ctx.scope === "academique" && ctx.academie && SPELC_EXCLUS_IMPORT_ACADEMIQUE[ctx.academie]?.has(row.spelc ?? "")) {
+        continue;
+      }
 
       degreCounts[row.degre] = (degreCounts[row.degre] ?? 0) + 1;
       if (row.votant) votants++;

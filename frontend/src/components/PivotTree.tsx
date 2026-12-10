@@ -46,7 +46,6 @@ const ACADEMIE_SPELC_EXCLUSIONS: Record<string, Set<string>> = {
   Nantes: new Set(["Ille-et-Vilaine"]),
   Normandie: new Set([NON_DETERMINE]),
   Rennes: new Set([NON_DETERMINE]),
-  "La Réunion": new Set(["Mayotte"]),
 };
 
 function visibleSpelcs(academieLabel: string, spelcs: ParticipationRow[]): ParticipationRow[] {
