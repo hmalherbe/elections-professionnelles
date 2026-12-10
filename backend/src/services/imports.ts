@@ -101,6 +101,7 @@ export function detectDegreMismatch(items: RawEmargementItem[], expectedDegre: "
  */
 const SPELC_EXCLUS_IMPORT_ACADEMIQUE: Record<string, Set<string>> = {
   "La Réunion": new Set(["Antilles", "Mayotte"]),
+  Normandie: new Set(["Centre-Poitou-Charente - Poitiers"]),
 };
 
 export function runImport(raw: unknown, ctx: ImportContext): ImportResult {
