@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContaine
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
+import { Ccm2026MapPanel } from "../components/Ccm2026MapPanel";
 import { MessagerieCenter } from "../components/MessagerieCenter";
 import { CourbeCard } from "../components/CourbeCard";
 import { DocumentCenter } from "../components/DocumentCenter";
@@ -34,6 +35,7 @@ const TABS = [
   "Descriptif applicatif",
   "Vue nationale",
   "Résultats CCM 2022",
+  "Résultats CCM 2026",
   "Scrutins",
   "Imports",
   "Electeurs académiques",
@@ -70,6 +72,7 @@ export function AdminGeneralDashboard() {
       {tab === "Descriptif applicatif" && <DescriptifApplicatifTab />}
       {tab === "Vue nationale" && <VueNationale />}
       {tab === "Résultats CCM 2022" && <Ccm2022MapPanel />}
+      {tab === "Résultats CCM 2026" && <Ccm2026MapPanel />}
       {tab === "Scrutins" && <ScrutinsTab scope="national" />}
       {tab === "Imports" && <ImportsPanel />}
       {tab === "Electeurs académiques" && <ElecteursAcademiquesPanel />}

@@ -4,6 +4,7 @@ import { CamembertCard } from "../components/CamembertCard";
 import { CATEGORICAL } from "../lib/colors";
 import { Card } from "../components/Card";
 import { Ccm2022ResultsTab } from "../components/Ccm2022ResultsTab";
+import { Ccm2026ResultsTab } from "../components/Ccm2026ResultsTab";
 import { CourbeCard } from "../components/CourbeCard";
 import { DocumentCenter } from "../components/DocumentCenter";
 import { EtablissementsTab } from "../components/EtablissementsTab";
@@ -21,6 +22,7 @@ import type { SocialLinks } from "../lib/socialLinks";
 const TABS = [
   "Vue Spelc",
   "Résultats 2022",
+  "Résultats CCM 2026",
   "Participation par établissement",
   "Scrutins",
   "Adhérents",
@@ -64,6 +66,7 @@ export function AdminSpelcDashboard() {
 
       {tab === "Vue Spelc" && <VueSpelc spelc={spelc} scope={scope} />}
       {tab === "Résultats 2022" && <Ccm2022ResultsTab mode="spelc" value={spelc} />}
+      {tab === "Résultats CCM 2026" && <Ccm2026ResultsTab mode="spelc" value={spelc} />}
       {tab === "Scrutins" && (
         <ScrutinsTab scope={scope} spelc={spelc} allowAdherentFilter={scope === "academique"} groupByEtablissement />
       )}
