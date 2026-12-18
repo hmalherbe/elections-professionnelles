@@ -345,6 +345,7 @@ export function migrate(): void {
     CREATE INDEX IF NOT EXISTS idx_message_user_links_user ON message_user_links(user_id);
   `);
   dropCommunicationsTables();
+  backfillSenderMessageLinks();
 
   addColumnIfMissing("users", "nom", "TEXT");
   addColumnIfMissing("users", "prenom", "TEXT");
@@ -449,6 +450,24 @@ function dropCommunicationsTables(): void {
     DROP TABLE IF EXISTS communication_targets;
     DROP TABLE IF EXISTS communications;
   `);
+}
+
+/**
+ * Corrige un bug initial du Centre de messagerie : seuls les destinataires
+ * d'un message recevaient une ligne message_user_links, jamais son auteur —
+ * qui ne pouvait donc jamais voir un fil repasser "non lu" après une
+ * réponse (listInbox s'appuie uniquement sur cette table, voir
+ * services/messages.ts). Ajoute, pour chaque message racine déjà existant,
+ * la ligne manquante côté auteur (déjà lue, puisqu'il l'a écrit). Idempotent
+ * (INSERT OR IGNORE + UNIQUE(message_id, user_id)) — s'exécute à chaque
+ * démarrage sans effet une fois les lignes en place.
+ */
+function backfillSenderMessageLinks(): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO message_user_links (message_id, user_id, read_at)
+     SELECT id, sender_user_id, created_at FROM messages
+     WHERE parent_message_id IS NULL AND sender_user_id IS NOT NULL`
+  ).run();
 }
 
 /**

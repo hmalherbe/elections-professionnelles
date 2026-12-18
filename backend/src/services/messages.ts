@@ -124,12 +124,15 @@ interface MessageSummaryRow {
   read_at: string | null;
   last_reply_at: string | null;
   reply_count: number;
-  is_sender: number;
 }
 
 /** Boîte de réception d'un utilisateur : fils racine dont il est l'auteur ou
  * un destinataire, plus récente activité (dernière réponse, ou le message
- * lui-même) en premier. */
+ * lui-même) en premier. L'auteur a lui aussi une ligne message_user_links
+ * (voir createMessage), marquée lue à la création puis remise à "non lu"
+ * par une réponse d'un autre participant (voir replyToMessage) — c'est donc
+ * directement mul.read_at qui porte l'état lu/non lu pour tout le monde,
+ * auteur compris, sans traitement spécial. */
 export function listInbox(userId: number, categoryId: number | null): MessageSummary[] {
   const rows = db
     .prepare(
@@ -138,8 +141,7 @@ export function listInbox(userId: number, categoryId: number | null): MessageSum
               u.email AS sender_email, u.nom AS sender_nom, u.prenom AS sender_prenom,
               m.created_at, mul.read_at,
               (SELECT MAX(r.created_at) FROM messages r WHERE r.parent_message_id = m.id) AS last_reply_at,
-              (SELECT COUNT(*) FROM messages r WHERE r.parent_message_id = m.id) AS reply_count,
-              (m.sender_user_id = ?) AS is_sender
+              (SELECT COUNT(*) FROM messages r WHERE r.parent_message_id = m.id) AS reply_count
        FROM messages m
        LEFT JOIN message_user_links mul ON mul.message_id = m.id AND mul.user_id = ?
        LEFT JOIN message_categories mc ON mc.id = m.category_id
@@ -149,7 +151,7 @@ export function listInbox(userId: number, categoryId: number | null): MessageSum
          AND (? IS NULL OR m.category_id = ?)
        ORDER BY COALESCE(last_reply_at, m.created_at) DESC`
     )
-    .all(userId, userId, userId, categoryId, categoryId) as MessageSummaryRow[];
+    .all(userId, userId, categoryId, categoryId) as MessageSummaryRow[];
 
   return rows.map((r) => ({
     id: r.id,
@@ -162,7 +164,7 @@ export function listInbox(userId: number, categoryId: number | null): MessageSum
     createdAt: r.created_at,
     lastActivityAt: r.last_reply_at ?? r.created_at,
     replyCount: r.reply_count,
-    unread: !r.is_sender && !r.read_at,
+    unread: !r.read_at,
     preview: r.body.slice(0, 140),
   }));
 }
@@ -243,6 +245,13 @@ export async function createMessage(params: {
   const insertLink = db.prepare("INSERT OR IGNORE INTO message_user_links (message_id, user_id, read_at) VALUES (?, ?, NULL)");
   const tx = db.transaction(() => {
     for (const uid of recipientIds) insertLink.run(messageId, uid);
+    // L'auteur a aussi sa propre ligne, déjà lue (il vient de l'écrire) —
+    // c'est elle qui sera remise à NULL par une réponse d'un destinataire
+    // (voir replyToMessage), pour que le fil lui réapparaisse "non lu".
+    db.prepare("INSERT OR IGNORE INTO message_user_links (message_id, user_id, read_at) VALUES (?, ?, datetime('now'))").run(
+      messageId,
+      params.senderId
+    );
   });
   tx();
 
