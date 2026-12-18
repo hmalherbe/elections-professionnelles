@@ -177,6 +177,10 @@ router.post("/", async (req, res) => {
       return;
     }
     ids = resolveRecipientIds({ roles: requestedRoles, academies: targetAcademies, spelcs: targetSpelcs, userIds: [] });
+    if (ids.length === 0) {
+      res.status(400).json({ error: "Ce ciblage ne correspond à aucun compte existant — vérifiez les rôles et académies/Spelcs sélectionnés." });
+      return;
+    }
   } else {
     // Tous les autres rôles choisissent des destinataires précis, déjà
     // proposés par /compose-options (candidats resserrés à leur propre
