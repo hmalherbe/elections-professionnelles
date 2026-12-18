@@ -16,8 +16,8 @@
  * déclencher aucun envoi e-mail/SMS réel.
  *
  * Usage (dans le conteneur backend) :
- *   npx tsx src/scripts/testMessagerieSpelcLocal.ts ["<nom du Spelc>"]
- *   (par défaut : le premier Spelc trouvé ayant un compte admin_spelc)
+ *   npx tsx src/scripts/testMessagerieSpelcLocal.ts ["<nom du Spelc>"] ["animateur"|"directeur_campagne"]
+ *   (par défaut : le premier Spelc trouvé ayant un compte admin_spelc, rôle "animateur")
  */
 import bcrypt from "bcryptjs";
 import { db, migrate } from "../db/index.js";
@@ -25,7 +25,8 @@ import { createMessage, listInbox, getThread, replyToMessage } from "../services
 
 migrate();
 
-const TEST_EMAIL = "test-animateur-messagerie@exemple-test.fr";
+const TEST_ROLE = process.argv[3] === "directeur_campagne" ? "directeur_campagne" : "animateur";
+const TEST_EMAIL = `test-${TEST_ROLE}-messagerie@exemple-test.fr`;
 let failures = 0;
 
 function check(label: string, ok: boolean, detail?: string) {
@@ -54,23 +55,23 @@ let animateurId: number | null = null;
 let messageId: number | null = null;
 
 async function run() {
-  // 1. Création du compte animateur temporaire, rattaché au même Spelc.
+  // 1. Création du compte de test temporaire, rattaché au même Spelc.
   const info = db
     .prepare(
       `INSERT INTO users (email, password_hash, role, spelc, nom, prenom, notification_channel)
-       VALUES (?, ?, 'animateur', ?, 'TEST', 'ANIMATEUR', 'none')`
+       VALUES (?, ?, ?, ?, 'TEST', ?, 'none')`
     )
-    .run(TEST_EMAIL, bcrypt.hashSync("mot-de-passe-de-test-temporaire", 4), admin.spelc);
+    .run(TEST_EMAIL, bcrypt.hashSync("mot-de-passe-de-test-temporaire", 4), TEST_ROLE, admin.spelc, TEST_ROLE.toUpperCase());
   animateurId = info.lastInsertRowid as number;
-  check("Compte animateur de test créé", true, `id=${animateurId}`);
+  check(`Compte "${TEST_ROLE}" de test créé`, true, `id=${animateurId}`);
 
   // 2. Même requête que GET /messages/compose-options pour un admin_spelc
-  //    (routes/messages.ts) : l'animateur doit y apparaître.
+  //    (routes/messages.ts) : le compte doit y apparaître.
   const candidates = db
     .prepare(`SELECT id, email FROM users WHERE role IN ('animateur','directeur_campagne') AND spelc = ?`)
     .all(admin.spelc) as { id: number; email: string }[];
   check(
-    "L'animateur de test apparaît dans les destinataires proposés à l'admin Spelc",
+    `Le compte "${TEST_ROLE}" de test apparaît dans les destinataires proposés à l'admin Spelc`,
     candidates.some((c) => c.id === animateurId)
   );
 
@@ -84,17 +85,17 @@ async function run() {
   });
   check("Message envoyé par l'admin Spelc", true, `message #${messageId}`);
 
-  // 4. L'animateur doit le voir dans sa boîte de réception, non lu.
+  // 4. Le compte doit le voir dans sa boîte de réception, non lu.
   const animateurInbox = listInbox(animateurId, null);
   const received = animateurInbox.find((m) => m.id === messageId);
-  check("Le message apparaît dans la boîte de réception de l'animateur", Boolean(received));
-  check("Le message est marqué non lu pour l'animateur", Boolean(received?.unread));
+  check(`Le message apparaît dans la boîte de réception du compte "${TEST_ROLE}"`, Boolean(received));
+  check(`Le message est marqué non lu pour le compte "${TEST_ROLE}"`, Boolean(received?.unread));
 
-  // 5. Ouvrir le fil (marque lu) puis répondre, comme le ferait l'animateur.
+  // 5. Ouvrir le fil (marque lu) puis répondre, comme le ferait ce compte.
   const thread = getThread(messageId, animateurId);
-  check("L'animateur peut ouvrir le fil", Boolean(thread));
+  check(`Le compte "${TEST_ROLE}" peut ouvrir le fil`, Boolean(thread));
   const replyId = await replyToMessage({ rootMessageId: messageId, senderId: animateurId, body: "Réponse de test automatique." });
-  check("La réponse de l'animateur est acceptée", replyId !== null);
+  check("La réponse est acceptée", replyId !== null);
 
   // 6. L'admin Spelc doit voir le fil remonter en non lu suite à la réponse.
   const adminInbox = listInbox(admin.id, null);
