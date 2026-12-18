@@ -2,12 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { ChangePasswordForm } from "./ChangePasswordForm";
-
-const roleLabels: Record<string, string> = {
-  admin_general: "Administrateur général",
-  admin_academique: "Administrateur académique",
-  admin_spelc: "Administrateur Spelc",
-};
+import { ROLE_LABELS } from "../lib/types";
 
 interface NavItem {
   to: string;
@@ -33,7 +28,7 @@ export function Layout({ navItems }: { navItems: NavItem[] }) {
             <div className="text-right">
               <p className="text-sm text-slate-700">{user?.email}</p>
               <p className="text-xs text-slate-500">
-                {user ? roleLabels[user.role] : ""}
+                {user ? ROLE_LABELS[user.role] : ""}
                 {user?.academie ? ` · ${user.academie}` : ""}
                 {user?.spelc ? ` · ${user.spelc}` : ""}
               </p>

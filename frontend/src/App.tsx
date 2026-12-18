@@ -9,10 +9,12 @@ import { ForgotPassword } from "./pages/ForgotPassword";
 import { Login } from "./pages/Login";
 import { RelanceOnlyDemo } from "./pages/RelanceOnlyDemo";
 import { ResetPassword } from "./pages/ResetPassword";
+import { TerrainDashboard } from "./pages/TerrainDashboard";
 import { MaintenanceBanner } from "./components/MaintenanceBanner";
 import { SiteIndisponible } from "./components/SiteIndisponible";
 import { api } from "./lib/api";
 import { useAuth } from "./lib/auth";
+import { MESSAGERIE_ROLES } from "./lib/types";
 
 function LoadingScreen() {
   return <div className="flex min-h-screen items-center justify-center text-slate-400">Chargement…</div>;
@@ -90,6 +92,16 @@ export default function App() {
       <Routes>
         <Route element={<Layout navItems={[{ to: "/", label: "Tableau de bord" }]} />}>
           <Route path="*" element={<AdminAcademiqueDashboard />} />
+        </Route>
+      </Routes>
+    );
+  }
+
+  if (MESSAGERIE_ROLES.includes(user.role)) {
+    return (
+      <Routes>
+        <Route element={<Layout navItems={[{ to: "/", label: "Centre de messagerie" }]} />}>
+          <Route path="*" element={<TerrainDashboard />} />
         </Route>
       </Routes>
     );

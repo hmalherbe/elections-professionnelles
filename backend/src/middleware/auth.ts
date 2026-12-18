@@ -2,7 +2,19 @@ import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { requiredSecret } from "../lib/secrets.js";
 
-export type Role = "admin_general" | "admin_academique" | "admin_spelc";
+export type Role =
+  | "admin_general"
+  | "admin_academique"
+  | "admin_spelc"
+  | "animateur"
+  | "referent_elections"
+  | "psa"
+  | "directeur_campagne";
+
+/** Rôles "terrain" du Centre de messagerie (services/messages.ts) — chacun
+ * rattaché à une académie OU un Spelc (comme admin_academique/admin_spelc),
+ * au choix de l'admin qui crée le compte. */
+export const MESSAGERIE_ROLES: Role[] = ["animateur", "referent_elections", "psa", "directeur_campagne"];
 
 export interface AuthUser {
   id: number;

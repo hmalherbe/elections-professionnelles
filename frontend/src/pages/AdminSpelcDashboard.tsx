@@ -7,7 +7,7 @@ import { Ccm2022ResultsTab } from "../components/Ccm2022ResultsTab";
 import { CourbeCard } from "../components/CourbeCard";
 import { EtablissementsTab } from "../components/EtablissementsTab";
 import { FileUploadCard } from "../components/FileUploadCard";
-import { MesCommunicationsPanel } from "../components/MesCommunicationsPanel";
+import { MessagerieCenter } from "../components/MessagerieCenter";
 import { ScopeToggle } from "../components/ScopeToggle";
 import { ScrutinsTab } from "../components/ScrutinsTab";
 import { SocialLinksEditor } from "../components/SocialLinksEditor";
@@ -24,7 +24,7 @@ const TABS = [
   "Scrutins",
   "Adhérents",
   "Relances adhérents",
-  "Communication",
+  "Centre de messagerie",
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -68,7 +68,7 @@ export function AdminSpelcDashboard() {
       {tab === "Participation par établissement" && <EtablissementsTab scope={scope} spelc={spelc} />}
       {tab === "Adhérents" && <AdherentsPanel spelc={spelc} />}
       {tab === "Relances adhérents" && <BrevoPanel spelc={spelc} />}
-      {tab === "Communication" && <MesCommunicationsPanel />}
+      {tab === "Centre de messagerie" && <MessagerieCenter />}
     </div>
   );
 }

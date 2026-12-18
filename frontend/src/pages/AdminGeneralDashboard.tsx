@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContaine
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
-import { CommunicationPanel } from "../components/CommunicationPanel";
+import { MessagerieCenter } from "../components/MessagerieCenter";
 import { CourbeCard } from "../components/CourbeCard";
 import { DocumentsPanel } from "../components/DocumentsPanel";
 import { FileUploadCard } from "../components/FileUploadCard";
@@ -16,6 +16,7 @@ import { CATEGORICAL, COLOR_NON_VOTANT, COLOR_VOTANT } from "../lib/colors";
 import { CCM_2022_ACADEMIE_MAP } from "../data/ccm2022AcademieMap";
 import { totalVotesNational2022 } from "../lib/ccm2022";
 import { parseSqliteUtc } from "../lib/date";
+import { MESSAGERIE_ROLES, ROLE_LABELS } from "../lib/types";
 import type {
   AcademieNode,
   AcademieScrutin,
@@ -25,6 +26,7 @@ import type {
   ImportRecord,
   ManagedUser,
   RelanceDailyPoint,
+  Role,
   SmsQuotaDetailRow,
 } from "../lib/types";
 
@@ -41,7 +43,7 @@ const TABS = [
   "Adhérents",
   "Référentiels",
   "Documents",
-  "Communication",
+  "Centre de messagerie",
   "Paramètres",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -77,7 +79,7 @@ export function AdminGeneralDashboard() {
       {tab === "Adhérents" && <AdherentsAdminPanel />}
       {tab === "Référentiels" && <ReferentielsPanel />}
       {tab === "Documents" && <DocumentsAdminPanel />}
-      {tab === "Communication" && <CommunicationPanel />}
+      {tab === "Centre de messagerie" && <MessagerieCenter />}
       {tab === "Paramètres" && <ParametresPanel />}
     </div>
   );
@@ -2206,7 +2208,16 @@ function UsersPanel() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [academies, setAcademies] = useState<string[]>([]);
   const [spelcs, setSpelcs] = useState<string[]>([]);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    email: string;
+    password: string;
+    role: Role;
+    academie: string;
+    spelc: string;
+    nom: string;
+    prenom: string;
+    mobile: string;
+  }>({
     email: "",
     password: "",
     role: "admin_academique",
@@ -2257,8 +2268,8 @@ function UsersPanel() {
         email: form.email,
         password: form.password,
         role: form.role,
-        academie: form.role === "admin_academique" ? form.academie : undefined,
-        spelc: form.role === "admin_spelc" ? form.spelc : undefined,
+        academie: form.role === "admin_academique" || MESSAGERIE_ROLES.includes(form.role) ? form.academie || undefined : undefined,
+        spelc: form.role === "admin_spelc" || MESSAGERIE_ROLES.includes(form.role) ? form.spelc || undefined : undefined,
         nom: form.nom || undefined,
         prenom: form.prenom || undefined,
         mobile: form.mobile || undefined,
@@ -2312,13 +2323,18 @@ function UsersPanel() {
           <select
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
             value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value })}
+            onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
           >
-            <option value="admin_academique">Admin académique</option>
-            <option value="admin_spelc">Admin Spelc</option>
-            <option value="admin_general">Admin général</option>
+            <option value="admin_academique">{ROLE_LABELS.admin_academique}</option>
+            <option value="admin_spelc">{ROLE_LABELS.admin_spelc}</option>
+            <option value="admin_general">{ROLE_LABELS.admin_general}</option>
+            {MESSAGERIE_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
           </select>
-          {form.role === "admin_academique" && (
+          {(form.role === "admin_academique" || MESSAGERIE_ROLES.includes(form.role)) && (
             <select
               className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
               value={form.academie}
@@ -2332,7 +2348,7 @@ function UsersPanel() {
               ))}
             </select>
           )}
-          {form.role === "admin_spelc" && (
+          {(form.role === "admin_spelc" || MESSAGERIE_ROLES.includes(form.role)) && (
             <select
               className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
               value={form.spelc}
@@ -2345,6 +2361,11 @@ function UsersPanel() {
                 </option>
               ))}
             </select>
+          )}
+          {MESSAGERIE_ROLES.includes(form.role) && (
+            <p className="col-span-full text-xs text-slate-400 sm:col-span-2 lg:col-span-5">
+              Renseignez une académie OU un Spelc (pas forcément les deux) pour ce rôle.
+            </p>
           )}
           <button className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">
             Créer
@@ -2430,8 +2451,11 @@ function UsersPanel() {
                     u.mobile ?? "—"
                   )}
                 </td>
-                <td className="px-4 py-1.5">{u.role}</td>
-                <td className="px-4 py-1.5 text-slate-500">{u.academie ?? u.spelc ?? "—"}</td>
+                <td className="px-4 py-1.5">{ROLE_LABELS[u.role]}</td>
+                <td className="px-4 py-1.5 text-slate-500">
+                  {u.academie ?? u.spelc ?? "—"}
+                  {u.academie && u.spelc ? ` / ${u.spelc}` : ""}
+                </td>
                 <td className="px-4 py-1.5">
                   {u.must_change_password ? (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700">

@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import multer from "multer";
 import { db } from "../db/index.js";
-import { requireAuth, requireRole } from "../middleware/auth.js";
+import { requireAuth, requireRole, MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
 import {
   loadAcademieScrutinsWorkbook,
   loadDepartementsWorkbook,
@@ -29,6 +29,8 @@ import { matchedAdherents, needsRelance } from "./brevo.js";
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
+const ALL_ROLES: Role[] = ["admin_general", "admin_academique", "admin_spelc", ...MESSAGERIE_ROLES];
+
 router.use(requireAuth, requireRole("admin_general"));
 
 router.get("/users", (_req, res) => {
@@ -46,7 +48,7 @@ router.post("/users", (req, res) => {
     res.status(400).json({ error: "email, password et role sont requis." });
     return;
   }
-  if (!["admin_general", "admin_academique", "admin_spelc"].includes(role)) {
+  if (!ALL_ROLES.includes(role)) {
     res.status(400).json({ error: "Rôle invalide." });
     return;
   }
@@ -56,6 +58,10 @@ router.post("/users", (req, res) => {
   }
   if (role === "admin_spelc" && !spelc) {
     res.status(400).json({ error: "Un Spelc est requis pour un admin Spelc." });
+    return;
+  }
+  if (MESSAGERIE_ROLES.includes(role) && !academie && !spelc) {
+    res.status(400).json({ error: "Une académie ou un Spelc est requis pour ce rôle." });
     return;
   }
   try {

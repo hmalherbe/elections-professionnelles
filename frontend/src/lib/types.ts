@@ -1,4 +1,23 @@
-export type Role = "admin_general" | "admin_academique" | "admin_spelc";
+export type Role =
+  | "admin_general"
+  | "admin_academique"
+  | "admin_spelc"
+  | "animateur"
+  | "referent_elections"
+  | "psa"
+  | "directeur_campagne";
+
+export const MESSAGERIE_ROLES: Role[] = ["animateur", "referent_elections", "psa", "directeur_campagne"];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  admin_general: "Administrateur général",
+  admin_academique: "Administrateur académique",
+  admin_spelc: "Administrateur Spelc",
+  animateur: "Animateur",
+  referent_elections: "Référent élections",
+  psa: "PSA",
+  directeur_campagne: "Directeur de campagne",
+};
 
 export interface AuthUser {
   id: number;
@@ -201,15 +220,49 @@ export interface ManagedUser {
   created_at: string;
 }
 
-export interface CommunicationSummary {
+export interface MessageCategory {
   id: number;
-  message: string;
-  createdAt: string;
-  createdByEmail: string | null;
-  academies: string[];
-  spelcs: string[];
-  mailSent: number;
-  mailErrors: number;
-  smsSent: number;
-  smsErrors: number;
+  name: string;
 }
+
+export interface MessageSummary {
+  id: number;
+  subject: string | null;
+  categoryId: number | null;
+  categoryName: string | null;
+  senderEmail: string | null;
+  senderNom: string | null;
+  senderPrenom: string | null;
+  createdAt: string;
+  lastActivityAt: string;
+  replyCount: number;
+  unread: boolean;
+  preview: string;
+}
+
+export interface MessageDetail {
+  id: number;
+  subject: string | null;
+  body: string;
+  categoryId: number | null;
+  senderId: number | null;
+  senderEmail: string | null;
+  createdAt: string;
+}
+
+export interface MessageThread {
+  root: MessageDetail;
+  replies: MessageDetail[];
+}
+
+export interface ComposeCandidate {
+  id: number;
+  email: string;
+  nom: string | null;
+  prenom: string | null;
+  role: Role;
+}
+
+export type ComposeOptions =
+  | { mode: "broadcast"; roles: Role[]; academies: string[]; spelcs: string[] }
+  | { mode: "candidates"; candidates: ComposeCandidate[] };

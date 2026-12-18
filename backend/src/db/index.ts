@@ -18,7 +18,10 @@ export function migrate(): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin_general','admin_academique','admin_spelc')),
+      role TEXT NOT NULL CHECK (role IN (
+        'admin_general','admin_academique','admin_spelc',
+        'animateur','referent_elections','psa','directeur_campagne'
+      )),
       academie TEXT,
       spelc TEXT,
       brevo_api_key TEXT,
@@ -300,33 +303,48 @@ export function migrate(): void {
     CREATE INDEX IF NOT EXISTS idx_document_folders_parent ON document_folders(parent_id);
     CREATE INDEX IF NOT EXISTS idx_document_folders_scope ON document_folders(scope, academie, spelc);
 
-    -- Communications de l'admin général vers les gestionnaires académiques/
-    -- Spelc (onglet "Communication") : un message, diffusé à un ensemble
-    -- d'académies et/ou de Spelcs (voir communication_targets), avec
-    -- notification mail/SMS aux comptes concernés au moment de l'envoi.
-    CREATE TABLE IF NOT EXISTS communications (
+    -- Centre de messagerie : remplace l'ancien onglet "Communication"
+    -- (tables communications/communication_targets, supprimées par
+    -- dropCommunicationsTables ci-dessous) par une messagerie bidirectionnelle
+    -- entre l'admin général ("Spelc fédéral"), les admins académique/Spelc,
+    -- et les nouveaux rôles de terrain (animateur/référent élections/PSA/
+    -- directeur de campagne).
+    CREATE TABLE IF NOT EXISTS message_categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      message TEXT NOT NULL,
-      created_by INTEGER REFERENCES users(id),
-      mail_sent INTEGER NOT NULL DEFAULT 0,
-      mail_errors INTEGER NOT NULL DEFAULT 0,
-      sms_sent INTEGER NOT NULL DEFAULT 0,
-      sms_errors INTEGER NOT NULL DEFAULT 0,
+      name TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    -- Une ligne par académie OU par Spelc ciblé (pas de table de jointure
-    -- séparée par type : plus simple à agréger et à afficher qu'une table
-    -- par type de cible, et les deux ensembles sont de toute façon traités
-    -- indépendamment partout où cette table est lue).
-    CREATE TABLE IF NOT EXISTS communication_targets (
+    -- Un message racine (parent_message_id NULL) porte le sujet/la catégorie
+    -- et les destinataires (voir message_user_links) ; une réponse
+    -- (parent_message_id renseigné) n'a ni sujet ni catégorie propres, ni
+    -- ses propres destinataires — elle appartient au fil de son message
+    -- racine.
+    CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      communication_id INTEGER NOT NULL REFERENCES communications(id) ON DELETE CASCADE,
-      target_type TEXT NOT NULL CHECK (target_type IN ('academie','spelc')),
-      target_value TEXT NOT NULL
+      category_id INTEGER REFERENCES message_categories(id) ON DELETE SET NULL,
+      parent_message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+      subject TEXT,
+      body TEXT NOT NULL,
+      sender_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE INDEX IF NOT EXISTS idx_communication_targets_communication ON communication_targets(communication_id);
-    CREATE INDEX IF NOT EXISTS idx_communication_targets_lookup ON communication_targets(target_type, target_value);
+    CREATE INDEX IF NOT EXISTS idx_messages_parent ON messages(parent_message_id);
+    CREATE INDEX IF NOT EXISTS idx_messages_category ON messages(category_id);
+    -- Un lien par (message RACINE, destinataire) : sert à la fois de liste
+    -- de distribution (qui voit ce fil dans sa boîte de réception) et de
+    -- statut lu/non lu par destinataire. Une réponse ne crée pas sa propre
+    -- ligne : elle remet read_at à NULL pour tous les participants du fil
+    -- sauf son auteur (voir services/messages.ts).
+    CREATE TABLE IF NOT EXISTS message_user_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      read_at TEXT,
+      UNIQUE (message_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_message_user_links_user ON message_user_links(user_id);
   `);
+  dropCommunicationsTables();
 
   addColumnIfMissing("users", "nom", "TEXT");
   addColumnIfMissing("users", "prenom", "TEXT");
@@ -377,7 +395,13 @@ export function migrate(): void {
   // SMS de l'onglet "Communication" (voir routes/communications.ts). Jamais
   // utilisé ailleurs (pas de confusion avec le mobile d'un adhérent).
   addColumnIfMissing("users", "mobile", "TEXT");
+  // Canal choisi par CE compte pour être alerté d'un nouveau message (Centre
+  // de messagerie, services/messages.ts) — "email" par défaut pour tous les
+  // comptes déjà existants. Pas de CHECK (ALTER TABLE ADD COLUMN ne permet
+  // pas d'en poser un) : valeur validée côté route (routes/messages.ts).
+  addColumnIfMissing("users", "notification_channel", "TEXT NOT NULL DEFAULT 'email'");
 
+  migrateUsersRoleCheck();
   migrateScopeIncludesGeneral();
   migrateFuzzyMatchesToIdentity();
   // Après coup (pas dans le bloc CREATE TABLE principal) : à ce stade, la
@@ -410,6 +434,20 @@ function dropPsaTables(): void {
     DROP TABLE IF EXISTS psa_email_template;
     DROP TABLE IF EXISTS psa_sms_template;
     DROP TABLE IF EXISTS psa;
+  `);
+}
+
+/**
+ * Retire l'ancien onglet "Communication" (diffusion simple admin général ->
+ * académies/Spelc), remplacé par le Centre de messagerie (messages /
+ * message_categories / message_user_links, voir CREATE TABLE ci-dessus) —
+ * supprime ses tables, y compris sur une base déjà déployée avec la version
+ * précédente. Idempotent (IF EXISTS).
+ */
+function dropCommunicationsTables(): void {
+  db.exec(`
+    DROP TABLE IF EXISTS communication_targets;
+    DROP TABLE IF EXISTS communications;
   `);
 }
 
@@ -479,6 +517,60 @@ function migrateScopeIncludesGeneral(): void {
     const fkErrors = db.prepare("PRAGMA foreign_key_check").all();
     if (fkErrors.length > 0) {
       throw new Error(`Incohérences de clés étrangères après migration scope='general' : ${JSON.stringify(fkErrors)}`);
+    }
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
+}
+
+/**
+ * Étend la contrainte CHECK sur users.role aux 4 nouveaux rôles du Centre de
+ * messagerie (animateur/referent_elections/psa/directeur_campagne) — un
+ * CHECK est posé une fois pour toutes à la création de la table, ALTER TABLE
+ * ne permet pas de le modifier : il faut reconstruire la table (même
+ * procédure que migrateFuzzyMatchesToIdentity ci-dessous). Idempotent
+ * (détecté via la présence de la colonne notification_channel, ajoutée dans
+ * la même version applicative que ce changement de CHECK).
+ */
+function migrateUsersRoleCheck(): void {
+  const columns = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
+  const sql = db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='users'`).get() as
+    | { sql: string }
+    | undefined;
+  if (!columns.some((c) => c.name === "notification_channel") || sql?.sql.includes("animateur")) return;
+
+  db.pragma("foreign_keys = OFF");
+  try {
+    const tx = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL CHECK (role IN (
+            'admin_general','admin_academique','admin_spelc',
+            'animateur','referent_elections','psa','directeur_campagne'
+          )),
+          academie TEXT,
+          spelc TEXT,
+          brevo_api_key TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          nom TEXT,
+          prenom TEXT,
+          must_change_password INTEGER NOT NULL DEFAULT 0,
+          mobile TEXT,
+          notification_channel TEXT NOT NULL DEFAULT 'email'
+        );
+        INSERT INTO users_new (id, email, password_hash, role, academie, spelc, brevo_api_key, created_at, nom, prenom, must_change_password, mobile, notification_channel)
+          SELECT id, email, password_hash, role, academie, spelc, brevo_api_key, created_at, nom, prenom, must_change_password, mobile, notification_channel FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+      `);
+    });
+    tx();
+    const fkErrors = db.prepare("PRAGMA foreign_key_check").all();
+    if (fkErrors.length > 0) {
+      throw new Error(`Incohérences de clés étrangères après migration users.role : ${JSON.stringify(fkErrors)}`);
     }
   } finally {
     db.pragma("foreign_keys = ON");
