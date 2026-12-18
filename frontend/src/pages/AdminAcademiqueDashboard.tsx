@@ -3,7 +3,7 @@ import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022ResultsTab } from "../components/Ccm2022ResultsTab";
 import { CourbeCard } from "../components/CourbeCard";
-import { DocumentsPanel } from "../components/DocumentsPanel";
+import { DocumentCenter } from "../components/DocumentCenter";
 import { EtablissementsTab } from "../components/EtablissementsTab";
 import { FileUploadCard } from "../components/FileUploadCard";
 import { MessagerieCenter } from "../components/MessagerieCenter";
@@ -19,7 +19,7 @@ const TABS = [
   "Participation par établissement",
   "Scrutins",
   "Imports",
-  "Documents",
+  "Centre de dépôt et de partage de documents",
   "Centre de messagerie",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -46,9 +46,10 @@ export function AdminAcademiqueDashboard() {
             </button>
           ))}
         </div>
-        {tab !== "Imports" && tab !== "Résultats 2022" && tab !== "Centre de messagerie" && (
-          <ScopeToggle scope={scope} onChange={setScope} />
-        )}
+        {tab !== "Imports" &&
+          tab !== "Résultats 2022" &&
+          tab !== "Centre de messagerie" &&
+          tab !== "Centre de dépôt et de partage de documents" && <ScopeToggle scope={scope} onChange={setScope} />}
       </div>
 
       {tab === "Vue académie" && <VueAcademie academie={academie} scope={scope} />}
@@ -56,26 +57,8 @@ export function AdminAcademiqueDashboard() {
       {tab === "Scrutins" && <ScrutinsTab scope={scope} academie={academie} groupByEtablissement />}
       {tab === "Participation par établissement" && <EtablissementsTab scope={scope} academie={academie} />}
       {tab === "Imports" && <ImportsPanel academie={academie} />}
-      {tab === "Documents" && <DocumentsTab academie={academie} />}
+      {tab === "Centre de dépôt et de partage de documents" && <DocumentCenter />}
       {tab === "Centre de messagerie" && <MessagerieCenter />}
-    </div>
-  );
-}
-
-/** Deux arborescences en lecture seule, gérées par l'admin général : celle
- * propre à cette académie, et l'arborescence commune (une seule copie,
- * partagée par toutes les académies — voir DocumentsPanel). */
-function DocumentsTab({ academie }: { academie: string }) {
-  return (
-    <div className="space-y-6">
-      <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-slate-700">Documents communs à toutes les académies</h3>
-        <DocumentsPanel general readOnly />
-      </div>
-      <div className="space-y-4 border-t border-slate-200 pt-6">
-        <h3 className="text-sm font-semibold text-slate-700">Documents de l'académie</h3>
-        <DocumentsPanel academie={academie} readOnly />
-      </div>
     </div>
   );
 }

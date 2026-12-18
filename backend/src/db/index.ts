@@ -13,6 +13,8 @@ db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
 export function migrate(): void {
+  dropLegacyDocumentsTables();
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -266,15 +268,27 @@ export function migrate(): void {
       PRIMARY KEY (canal, contact)
     );
 
-    -- Documents libres (tout type de fichier) déposés par un admin académique
-    -- ou un admin Spelc pour son propre périmètre, listés puis téléchargeables
-    -- en un clic. Le fichier lui-même vit sur disque (volume persistant, voir
-    -- lib/documentStorage.ts) ; ici seulement les métadonnées et le rattachement.
+    -- Centre de dépôt et de partage de documents — remplace l'ancien onglet
+    -- "Documents" (dossiers libres, scope académique/Spelc/general, tables
+    -- documents/document_folders, supprimées par dropLegacyDocumentsTables
+    -- ci-dessous). Catégories fixes ("deposit", 2 au total : photos/listes
+    -- CCMD-CCMI-CCML et CCMA-CCML, seeded ci-dessous, pas de CRUD) où chaque
+    -- Spelc dépose lui-même ses fichiers (spelc NOT NULL), récupérables
+    -- ensuite par l'admin général ; et catégories librement gérées par
+    -- l'admin général ("readonly", ex. "Communication") où lui seul dépose,
+    -- en ciblant soit tous les Spelcs (shared_with_all) soit des Spelcs
+    -- précis (document_targets).
+    CREATE TABLE IF NOT EXISTS document_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL CHECK (kind IN ('deposit','readonly')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      scope TEXT NOT NULL CHECK (scope IN ('academique','spelc')),
-      academie TEXT,
+      category_id INTEGER NOT NULL REFERENCES document_categories(id) ON DELETE CASCADE,
       spelc TEXT,
+      shared_with_all INTEGER NOT NULL DEFAULT 0,
       filename TEXT NOT NULL,
       original_name TEXT NOT NULL,
       mime_type TEXT,
@@ -282,26 +296,28 @@ export function migrate(): void {
       uploaded_by INTEGER REFERENCES users(id),
       uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE INDEX IF NOT EXISTS idx_documents_scope ON documents(scope, academie, spelc);
+    CREATE INDEX IF NOT EXISTS idx_documents_category ON documents(category_id, spelc);
+    CREATE TABLE IF NOT EXISTS document_targets (
+      document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      spelc TEXT NOT NULL,
+      PRIMARY KEY (document_id, spelc)
+    );
 
-    -- Dossiers de l'onglet Documents, organisés en arborescence (parent_id) au
-    -- sein d'un même périmètre (académie ou Spelc). Un document rattaché à
-    -- folder_id = NULL est à la racine. La suppression d'un dossier (et le
-    -- nettoyage des fichiers sur disque qu'elle implique) est gérée par
-    -- l'application, pas par un ON DELETE CASCADE SQL, pour pouvoir supprimer
-    -- les fichiers physiques dans le bon ordre (voir routes/documentFolders.ts).
-    CREATE TABLE IF NOT EXISTS document_folders (
+    -- Liste des candidats d'un Spelc pour un scrutin donné (CCMD/CCMI/CCMA/
+    -- CCML), saisie manuellement puis exportée au format Candelec (voir
+    -- routes/candidats.ts — export provisoire en attendant le modèle officiel
+    -- du ministère).
+    CREATE TABLE IF NOT EXISTS candidats (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      scope TEXT NOT NULL CHECK (scope IN ('academique','spelc')),
-      academie TEXT,
-      spelc TEXT,
-      parent_id INTEGER REFERENCES document_folders(id),
-      name TEXT NOT NULL,
-      created_by INTEGER REFERENCES users(id),
+      spelc TEXT NOT NULL,
+      scrutin TEXT NOT NULL CHECK (scrutin IN ('CCMD','CCMI','CCMA','CCML')),
+      rang INTEGER NOT NULL,
+      nom TEXT NOT NULL,
+      prenom TEXT NOT NULL,
+      college TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE INDEX IF NOT EXISTS idx_document_folders_parent ON document_folders(parent_id);
-    CREATE INDEX IF NOT EXISTS idx_document_folders_scope ON document_folders(scope, academie, spelc);
+    CREATE INDEX IF NOT EXISTS idx_candidats_spelc_scrutin ON candidats(spelc, scrutin);
 
     -- Centre de messagerie : remplace l'ancien onglet "Communication"
     -- (tables communications/communication_targets, supprimées par
@@ -354,9 +370,6 @@ export function migrate(): void {
   addColumnIfMissing("relance_tracking", "opened", "INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("relance_tracking", "opened_at", "TEXT");
   addColumnIfMissing("spelc_settings", "sms_sender", "TEXT");
-  addColumnIfMissing("documents", "extracted_text", "TEXT");
-  addColumnIfMissing("documents", "extraction_status", "TEXT");
-  addColumnIfMissing("documents", "folder_id", "INTEGER REFERENCES document_folders(id)");
   addColumnIfMissing("adherents", "nom_naissance", "TEXT");
   addColumnIfMissing("adherents", "nom_naissance_norm", "TEXT");
   // Symétrique côté émargements : certains fichiers électeurs distinguent un
@@ -403,7 +416,7 @@ export function migrate(): void {
   addColumnIfMissing("users", "notification_channel", "TEXT NOT NULL DEFAULT 'email'");
 
   migrateUsersRoleCheck();
-  migrateScopeIncludesGeneral();
+  seedDocumentDepositCategories();
   migrateFuzzyMatchesToIdentity();
   // Après coup (pas dans le bloc CREATE TABLE principal) : à ce stade, la
   // table a forcément le nouveau schéma, qu'elle vienne d'être créée (base
@@ -450,6 +463,37 @@ function dropCommunicationsTables(): void {
     DROP TABLE IF EXISTS communication_targets;
     DROP TABLE IF EXISTS communications;
   `);
+}
+
+/**
+ * Retire l'ancien onglet "Documents" (dossiers libres par académie/Spelc/
+ * general, tables documents/document_folders à l'ancien schéma), remplacé
+ * par le Centre de dépôt et de partage de documents (nouvelle table
+ * documents à un schéma différent — category_id, shared_with_all — voir
+ * CREATE TABLE ci-dessus). Doit s'exécuter AVANT le bloc CREATE TABLE IF NOT
+ * EXISTS principal : sur une base déjà déployée avec l'ancien schéma, ce
+ * dernier serait sinon un no-op (la table existe déjà) et la nouvelle
+ * colonne category_id ne serait jamais créée. Détecté via l'absence de
+ * category_id dans le SQL de la table existante, pour ne jamais supprimer
+ * les lignes déjà migrées vers le nouveau schéma à chaque démarrage.
+ */
+function dropLegacyDocumentsTables(): void {
+  const documentsSql = (
+    db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='documents'`).get() as { sql: string } | undefined
+  )?.sql;
+  if (!documentsSql || documentsSql.includes("category_id")) return; // absente, ou déjà au nouveau schéma
+  db.exec(`
+    DROP TABLE IF EXISTS documents;
+    DROP TABLE IF EXISTS document_folders;
+  `);
+}
+
+/** Les 2 catégories de dépôt sont fixes (pas de CRUD) — les (re)créer si
+ * absentes, sans jamais les dupliquer (name UNIQUE). */
+function seedDocumentDepositCategories(): void {
+  const insert = db.prepare(`INSERT OR IGNORE INTO document_categories (name, kind) VALUES (?, 'deposit')`);
+  insert.run("Dépôt des photos et listes CCMD CCMI CCML");
+  insert.run("Dépôt des photos et listes CCMA CCML");
 }
 
 /**

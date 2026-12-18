@@ -5,7 +5,7 @@ import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
 import { MessagerieCenter } from "../components/MessagerieCenter";
 import { CourbeCard } from "../components/CourbeCard";
-import { DocumentsPanel } from "../components/DocumentsPanel";
+import { DocumentCenter } from "../components/DocumentCenter";
 import { FileUploadCard } from "../components/FileUploadCard";
 import { ParticipationMapPanel } from "../components/ParticipationMapPanel";
 import { PivotTree } from "../components/PivotTree";
@@ -42,7 +42,7 @@ const TABS = [
   "Utilisateurs",
   "Adhérents",
   "Référentiels",
-  "Documents",
+  "Centre de dépôt et de partage de documents",
   "Centre de messagerie",
   "Paramètres",
 ] as const;
@@ -78,7 +78,7 @@ export function AdminGeneralDashboard() {
       {tab === "Utilisateurs" && <UsersPanel />}
       {tab === "Adhérents" && <AdherentsAdminPanel />}
       {tab === "Référentiels" && <ReferentielsPanel />}
-      {tab === "Documents" && <DocumentsAdminPanel />}
+      {tab === "Centre de dépôt et de partage de documents" && <DocumentCenter />}
       {tab === "Centre de messagerie" && <MessagerieCenter />}
       {tab === "Paramètres" && <ParametresPanel />}
     </div>
@@ -776,28 +776,6 @@ function DescriptifApplicatifTab() {
       title="Descriptif applicatif"
       className="h-[calc(100vh-180px)] w-full rounded-md border border-slate-200"
     />
-  );
-}
-
-/** Une seule arborescence (scope="general") : une seule copie physique, jamais
- * dupliquée par académie, diffusée en lecture seule à toutes les académies —
- * ancienne UI de ciblage par académie (cases à cocher, copie physique par
- * académie cochée) supprimée : tous les documents déposés ici sont désormais
- * automatiquement diffusés à toutes les académies, ce qui évitait surtout de
- * saturer le disque du serveur avec des copies multiples de gros fichiers
- * (photos, archives). Pas de Spelc ici : la partie Spelc n'a plus d'onglet
- * Documents. */
-function DocumentsAdminPanel() {
-  return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-700">Documents</h3>
-        <p className="text-xs text-slate-500">
-          Une seule copie, jamais dupliquée — ces documents sont diffusés en lecture seule à toutes les académies.
-        </p>
-      </div>
-      <DocumentsPanel general />
-    </div>
   );
 }
 

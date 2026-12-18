@@ -5,6 +5,7 @@ import { CATEGORICAL } from "../lib/colors";
 import { Card } from "../components/Card";
 import { Ccm2022ResultsTab } from "../components/Ccm2022ResultsTab";
 import { CourbeCard } from "../components/CourbeCard";
+import { DocumentCenter } from "../components/DocumentCenter";
 import { EtablissementsTab } from "../components/EtablissementsTab";
 import { FileUploadCard } from "../components/FileUploadCard";
 import { MessagerieCenter } from "../components/MessagerieCenter";
@@ -24,6 +25,7 @@ const TABS = [
   "Scrutins",
   "Adhérents",
   "Relances adhérents",
+  "Centre de dépôt et de partage de documents",
   "Centre de messagerie",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -68,6 +70,7 @@ export function AdminSpelcDashboard() {
       {tab === "Participation par établissement" && <EtablissementsTab scope={scope} spelc={spelc} />}
       {tab === "Adhérents" && <AdherentsPanel spelc={spelc} />}
       {tab === "Relances adhérents" && <BrevoPanel spelc={spelc} />}
+      {tab === "Centre de dépôt et de partage de documents" && <DocumentCenter />}
       {tab === "Centre de messagerie" && <MessagerieCenter />}
     </div>
   );

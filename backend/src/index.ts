@@ -21,7 +21,7 @@ import adherentsRoutes from "./routes/adherents.js";
 import statsRoutes from "./routes/stats.js";
 import brevoRoutes from "./routes/brevo.js";
 import documentsRoutes from "./routes/documents.js";
-import documentFoldersRoutes from "./routes/documentFolders.js";
+import candidatsRoutes from "./routes/candidats.js";
 import messagesRoutes from "./routes/messages.js";
 import unsubscribeRoutes from "./routes/unsubscribe.js";
 import { APP_MODE } from "./lib/appMode.js";
@@ -104,11 +104,8 @@ app.use("/api/imports", importsRoutes);
 app.use("/api/adherents", adherentsRoutes);
 app.use("/api/stats", statsRoutes);
 app.use("/api/brevo", brevoRoutes);
-// Monté avant documentsRoutes : /folders, /zip et /zip-import sont des chemins
-// littéraux plus spécifiques que /:id de documentsRoutes, mais on garde cet
-// ordre pour lever toute ambiguïté de résolution de route.
-app.use("/api/documents", documentFoldersRoutes);
 app.use("/api/documents", documentsRoutes);
+app.use("/api/candidats", candidatsRoutes);
 app.use("/api/messages", messagesRoutes);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

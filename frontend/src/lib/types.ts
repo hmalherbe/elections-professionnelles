@@ -273,3 +273,32 @@ export interface ComposeCandidate {
 export type ComposeOptions =
   | { mode: "broadcast"; roles: Role[]; academies: string[]; spelcs: string[] }
   | { mode: "candidates"; candidates: ComposeCandidate[] };
+
+export interface DocumentCategory {
+  id: number;
+  name: string;
+  kind: "deposit" | "readonly";
+}
+
+export interface DocumentItem {
+  id: number;
+  spelc: string | null;
+  sharedWithAll: boolean;
+  targets: string[];
+  originalName: string;
+  mimeType: string | null;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export type ScrutinType = "CCMD" | "CCMI" | "CCMA" | "CCML";
+
+export interface CandidatRow {
+  id: number;
+  spelc: string;
+  scrutin: ScrutinType;
+  rang: number;
+  nom: string;
+  prenom: string;
+  college: string | null;
+}
