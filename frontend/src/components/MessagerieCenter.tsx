@@ -384,47 +384,6 @@ function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: ()
   );
 }
 
-function NotificationPreference() {
-  const [channel, setChannel] = useState<string>("email");
-  const [mobile, setMobile] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    api.get<{ channel: string; mobile: string | null }>("/auth/notification-channel").then((r) => {
-      setChannel(r.channel);
-      setMobile(r.mobile);
-    });
-  }, []);
-
-  async function change(value: string) {
-    setChannel(value);
-    setSaving(true);
-    try {
-      await api.put("/auth/notification-channel", { channel: value });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="flex items-center gap-2 text-xs text-slate-500">
-      <span>Notification :</span>
-      <select
-        value={channel}
-        disabled={saving}
-        onChange={(e) => change(e.target.value)}
-        className="rounded border border-slate-300 px-1 py-0.5 text-xs"
-      >
-        <option value="email">E-mail</option>
-        <option value="sms" disabled={!mobile}>
-          SMS{!mobile ? " (numéro mobile manquant)" : ""}
-        </option>
-        <option value="none">Aucune</option>
-      </select>
-    </div>
-  );
-}
-
 /** Centre de messagerie — boîte de réception bidirectionnelle commune aux 3
  * tableaux de bord existants et aux 4 nouveaux rôles de terrain. Remplace
  * l'ancien onglet "Communication" (diffusion simple, admin général
@@ -465,29 +424,26 @@ export function MessagerieCenter() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-md border border-slate-300 px-2 py-1 text-sm"
-          >
-            <option value={ALL_CATEGORIES}>Toutes les catégories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={openCompose}
-            className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
-          >
-            Nouveau message
-          </button>
-        </div>
-        <NotificationPreference />
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="rounded-md border border-slate-300 px-2 py-1 text-sm"
+        >
+          <option value={ALL_CATEGORIES}>Toutes les catégories</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={openCompose}
+          className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+        >
+          Nouveau message
+        </button>
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}

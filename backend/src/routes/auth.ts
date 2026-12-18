@@ -109,29 +109,6 @@ router.put("/change-password", requireAuth, (req, res) => {
   res.json({ token: signToken(user), user });
 });
 
-const NOTIFICATION_CHANNELS = ["email", "sms", "none"];
-
-router.get("/notification-channel", requireAuth, (req, res) => {
-  const row = db.prepare("SELECT notification_channel, mobile FROM users WHERE id = ?").get(req.user!.id) as {
-    notification_channel: string;
-    mobile: string | null;
-  };
-  res.json({ channel: row.notification_channel, mobile: row.mobile });
-});
-
-/** Préférence de notification pour le Centre de messagerie (services/messages.ts
- * notifyRecipients) — pas de CHECK en base (colonne ajoutée par ALTER TABLE),
- * la validation se fait ici. */
-router.put("/notification-channel", requireAuth, (req, res) => {
-  const { channel } = req.body ?? {};
-  if (!NOTIFICATION_CHANNELS.includes(channel)) {
-    res.status(400).json({ error: "Canal de notification invalide." });
-    return;
-  }
-  db.prepare("UPDATE users SET notification_channel = ? WHERE id = ?").run(channel, req.user!.id);
-  res.json({ ok: true });
-});
-
 const GENERIC_FORGOT_MESSAGE =
   "Si un compte existe avec cet e-mail, un lien de réinitialisation vient de lui être envoyé.";
 
