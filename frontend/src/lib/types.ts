@@ -216,9 +216,16 @@ export interface ManagedUser {
   nom: string | null;
   prenom: string | null;
   mobile: string | null;
+  notification_channel: "email" | "sms" | "none";
   must_change_password: number;
   created_at: string;
 }
+
+export const NOTIFICATION_CHANNEL_LABELS: Record<ManagedUser["notification_channel"], string> = {
+  email: "E-mail",
+  sms: "SMS",
+  none: "Aucune",
+};
 
 export interface MessageCategory {
   id: number;

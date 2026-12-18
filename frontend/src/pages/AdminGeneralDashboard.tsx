@@ -16,7 +16,7 @@ import { CATEGORICAL, COLOR_NON_VOTANT, COLOR_VOTANT } from "../lib/colors";
 import { CCM_2022_ACADEMIE_MAP } from "../data/ccm2022AcademieMap";
 import { totalVotesNational2022 } from "../lib/ccm2022";
 import { parseSqliteUtc } from "../lib/date";
-import { MESSAGERIE_ROLES, ROLE_LABELS } from "../lib/types";
+import { MESSAGERIE_ROLES, NOTIFICATION_CHANNEL_LABELS, ROLE_LABELS } from "../lib/types";
 import type {
   AcademieNode,
   AcademieScrutin,
@@ -2217,6 +2217,7 @@ function UsersPanel() {
     nom: string;
     prenom: string;
     mobile: string;
+    notificationChannel: ManagedUser["notification_channel"];
   }>({
     email: "",
     password: "",
@@ -2226,11 +2227,13 @@ function UsersPanel() {
     nom: "",
     prenom: "",
     mobile: "",
+    notificationChannel: "email",
   });
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editEmail, setEditEmail] = useState("");
   const [editMobile, setEditMobile] = useState("");
+  const [editNotificationChannel, setEditNotificationChannel] = useState<ManagedUser["notification_channel"]>("email");
   const [editError, setEditError] = useState<string | null>(null);
 
   function refresh() {
@@ -2241,13 +2244,14 @@ function UsersPanel() {
     setEditingId(u.id);
     setEditEmail(u.email);
     setEditMobile(u.mobile ?? "");
+    setEditNotificationChannel(u.notification_channel);
     setEditError(null);
   }
 
   async function saveEmail(id: number) {
     setEditError(null);
     try {
-      await api.put(`/admin/users/${id}`, { email: editEmail, mobile: editMobile });
+      await api.put(`/admin/users/${id}`, { email: editEmail, mobile: editMobile, notificationChannel: editNotificationChannel });
       setEditingId(null);
       refresh();
     } catch (err) {
@@ -2273,8 +2277,19 @@ function UsersPanel() {
         nom: form.nom || undefined,
         prenom: form.prenom || undefined,
         mobile: form.mobile || undefined,
+        notificationChannel: form.notificationChannel,
       });
-      setForm({ email: "", password: "", role: "admin_academique", academie: "", spelc: "", nom: "", prenom: "", mobile: "" });
+      setForm({
+        email: "",
+        password: "",
+        role: "admin_academique",
+        academie: "",
+        spelc: "",
+        nom: "",
+        prenom: "",
+        mobile: "",
+        notificationChannel: "email",
+      });
       refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -2320,6 +2335,15 @@ function UsersPanel() {
             value={form.mobile}
             onChange={(e) => setForm({ ...form, mobile: e.target.value })}
           />
+          <select
+            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={form.notificationChannel}
+            onChange={(e) => setForm({ ...form, notificationChannel: e.target.value as ManagedUser["notification_channel"] })}
+          >
+            <option value="email">Notification par e-mail</option>
+            <option value="sms">Notification par SMS</option>
+            <option value="none">Aucune notification</option>
+          </select>
           <select
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
             value={form.role}
@@ -2383,6 +2407,7 @@ function UsersPanel() {
               <th className="px-4 py-2">Prénom</th>
               <th className="px-4 py-2">Email</th>
               <th className="px-4 py-2">Mobile</th>
+              <th className="px-4 py-2">Notification</th>
               <th className="px-4 py-2">Rôle</th>
               <th className="px-4 py-2">Périmètre</th>
               <th className="px-4 py-2">Mot de passe</th>
@@ -2449,6 +2474,21 @@ function UsersPanel() {
                     />
                   ) : (
                     u.mobile ?? "—"
+                  )}
+                </td>
+                <td className="px-4 py-1.5 text-slate-500">
+                  {editingId === u.id ? (
+                    <select
+                      className="rounded-md border border-slate-300 px-1.5 py-1 text-sm"
+                      value={editNotificationChannel}
+                      onChange={(e) => setEditNotificationChannel(e.target.value as ManagedUser["notification_channel"])}
+                    >
+                      <option value="email">E-mail</option>
+                      <option value="sms">SMS</option>
+                      <option value="none">Aucune</option>
+                    </select>
+                  ) : (
+                    NOTIFICATION_CHANNEL_LABELS[u.notification_channel]
                   )}
                 </td>
                 <td className="px-4 py-1.5">{ROLE_LABELS[u.role]}</td>

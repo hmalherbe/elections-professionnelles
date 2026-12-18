@@ -33,17 +33,19 @@ const ALL_ROLES: Role[] = ["admin_general", "admin_academique", "admin_spelc", .
 
 router.use(requireAuth, requireRole("admin_general"));
 
+const NOTIFICATION_CHANNELS = ["email", "sms", "none"];
+
 router.get("/users", (_req, res) => {
   const rows = db
     .prepare(
-      "SELECT id, email, role, academie, spelc, nom, prenom, mobile, must_change_password, created_at FROM users ORDER BY created_at DESC"
+      "SELECT id, email, role, academie, spelc, nom, prenom, mobile, notification_channel, must_change_password, created_at FROM users ORDER BY created_at DESC"
     )
     .all();
   res.json({ users: rows });
 });
 
 router.post("/users", (req, res) => {
-  const { email, password, role, academie, spelc, nom, prenom, mobile } = req.body ?? {};
+  const { email, password, role, academie, spelc, nom, prenom, mobile, notificationChannel } = req.body ?? {};
   if (!email || !password || !role) {
     res.status(400).json({ error: "email, password et role sont requis." });
     return;
@@ -64,10 +66,14 @@ router.post("/users", (req, res) => {
     res.status(400).json({ error: "Une académie ou un Spelc est requis pour ce rôle." });
     return;
   }
+  if (notificationChannel !== undefined && !NOTIFICATION_CHANNELS.includes(notificationChannel)) {
+    res.status(400).json({ error: "Canal de notification invalide." });
+    return;
+  }
   try {
     const info = db
       .prepare(
-        "INSERT INTO users (email, password_hash, role, academie, spelc, nom, prenom, mobile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO users (email, password_hash, role, academie, spelc, nom, prenom, mobile, notification_channel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
       .run(
         String(email).toLowerCase().trim(),
@@ -77,7 +83,8 @@ router.post("/users", (req, res) => {
         spelc ?? null,
         nom ?? null,
         prenom ?? null,
-        mobile ? String(mobile).trim() : null
+        mobile ? String(mobile).trim() : null,
+        notificationChannel ?? "email"
       );
     res.status(201).json({ id: info.lastInsertRowid });
   } catch (err) {
@@ -105,21 +112,29 @@ router.post("/users/import", upload.single("file"), async (req, res) => {
 });
 
 /**
- * Modifie uniquement l'email d'un compte existant — utile pour corriger une
- * adresse de convention non joignable (ex. créée sous un domaine fictif) par
- * la vraie adresse de la personne, sans avoir à supprimer/recréer le compte
- * (impossible pour l'admin général, dont la suppression est bloquée).
+ * Modifie l'email, le mobile et/ou le canal de notification d'un compte
+ * existant — utile pour corriger une adresse de convention non joignable
+ * (ex. créée sous un domaine fictif) par la vraie adresse de la personne, ou
+ * pour changer sa préférence de notification du Centre de messagerie à sa
+ * place (ex. elle n'a pas encore de numéro mobile saisi et ne peut donc pas
+ * le faire elle-même depuis son propre compte), sans avoir à supprimer/
+ * recréer le compte (impossible pour l'admin général, dont la suppression
+ * est bloquée).
  */
 router.put("/users/:id", (req, res) => {
-  const { email, mobile } = req.body ?? {};
+  const { email, mobile, notificationChannel } = req.body ?? {};
   if (!email || typeof email !== "string" || !email.trim()) {
     res.status(400).json({ error: "Email requis." });
     return;
   }
+  if (notificationChannel !== undefined && !NOTIFICATION_CHANNELS.includes(notificationChannel)) {
+    res.status(400).json({ error: "Canal de notification invalide." });
+    return;
+  }
   try {
     const info = db
-      .prepare("UPDATE users SET email = ?, mobile = ? WHERE id = ?")
-      .run(String(email).toLowerCase().trim(), mobile ? String(mobile).trim() : null, req.params.id);
+      .prepare("UPDATE users SET email = ?, mobile = ?, notification_channel = COALESCE(?, notification_channel) WHERE id = ?")
+      .run(String(email).toLowerCase().trim(), mobile ? String(mobile).trim() : null, notificationChannel ?? null, req.params.id);
     if (info.changes === 0) {
       res.status(404).json({ error: "Compte introuvable." });
       return;
