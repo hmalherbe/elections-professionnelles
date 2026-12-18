@@ -34,14 +34,14 @@ router.use(requireAuth, requireRole("admin_general"));
 router.get("/users", (_req, res) => {
   const rows = db
     .prepare(
-      "SELECT id, email, role, academie, spelc, nom, prenom, must_change_password, created_at FROM users ORDER BY created_at DESC"
+      "SELECT id, email, role, academie, spelc, nom, prenom, mobile, must_change_password, created_at FROM users ORDER BY created_at DESC"
     )
     .all();
   res.json({ users: rows });
 });
 
 router.post("/users", (req, res) => {
-  const { email, password, role, academie, spelc, nom, prenom } = req.body ?? {};
+  const { email, password, role, academie, spelc, nom, prenom, mobile } = req.body ?? {};
   if (!email || !password || !role) {
     res.status(400).json({ error: "email, password et role sont requis." });
     return;
@@ -61,7 +61,7 @@ router.post("/users", (req, res) => {
   try {
     const info = db
       .prepare(
-        "INSERT INTO users (email, password_hash, role, academie, spelc, nom, prenom) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO users (email, password_hash, role, academie, spelc, nom, prenom, mobile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
       )
       .run(
         String(email).toLowerCase().trim(),
@@ -70,7 +70,8 @@ router.post("/users", (req, res) => {
         academie ?? null,
         spelc ?? null,
         nom ?? null,
-        prenom ?? null
+        prenom ?? null,
+        mobile ? String(mobile).trim() : null
       );
     res.status(201).json({ id: info.lastInsertRowid });
   } catch (err) {
@@ -104,15 +105,15 @@ router.post("/users/import", upload.single("file"), async (req, res) => {
  * (impossible pour l'admin général, dont la suppression est bloquée).
  */
 router.put("/users/:id", (req, res) => {
-  const { email } = req.body ?? {};
+  const { email, mobile } = req.body ?? {};
   if (!email || typeof email !== "string" || !email.trim()) {
     res.status(400).json({ error: "Email requis." });
     return;
   }
   try {
     const info = db
-      .prepare("UPDATE users SET email = ? WHERE id = ?")
-      .run(String(email).toLowerCase().trim(), req.params.id);
+      .prepare("UPDATE users SET email = ?, mobile = ? WHERE id = ?")
+      .run(String(email).toLowerCase().trim(), mobile ? String(mobile).trim() : null, req.params.id);
     if (info.changes === 0) {
       res.status(404).json({ error: "Compte introuvable." });
       return;

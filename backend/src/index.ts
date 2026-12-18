@@ -22,6 +22,7 @@ import statsRoutes from "./routes/stats.js";
 import brevoRoutes from "./routes/brevo.js";
 import documentsRoutes from "./routes/documents.js";
 import documentFoldersRoutes from "./routes/documentFolders.js";
+import communicationsRoutes from "./routes/communications.js";
 import unsubscribeRoutes from "./routes/unsubscribe.js";
 import { APP_MODE } from "./lib/appMode.js";
 import { isSiteDisabled } from "./services/settings.js";
@@ -108,6 +109,7 @@ app.use("/api/brevo", brevoRoutes);
 // ordre pour lever toute ambiguïté de résolution de route.
 app.use("/api/documents", documentFoldersRoutes);
 app.use("/api/documents", documentsRoutes);
+app.use("/api/communications", communicationsRoutes);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error(err);

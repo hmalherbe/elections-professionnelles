@@ -7,6 +7,7 @@ import { Ccm2022ResultsTab } from "../components/Ccm2022ResultsTab";
 import { CourbeCard } from "../components/CourbeCard";
 import { EtablissementsTab } from "../components/EtablissementsTab";
 import { FileUploadCard } from "../components/FileUploadCard";
+import { MesCommunicationsPanel } from "../components/MesCommunicationsPanel";
 import { ScopeToggle } from "../components/ScopeToggle";
 import { ScrutinsTab } from "../components/ScrutinsTab";
 import { SocialLinksEditor } from "../components/SocialLinksEditor";
@@ -16,7 +17,15 @@ import { useAuth } from "../lib/auth";
 import type { CourbePoint } from "../lib/types";
 import type { SocialLinks } from "../lib/socialLinks";
 
-const TABS = ["Vue Spelc", "Résultats 2022", "Participation par établissement", "Scrutins", "Adhérents", "Relances adhérents"] as const;
+const TABS = [
+  "Vue Spelc",
+  "Résultats 2022",
+  "Participation par établissement",
+  "Scrutins",
+  "Adhérents",
+  "Relances adhérents",
+  "Communication",
+] as const;
 type Tab = (typeof TABS)[number];
 
 // Désactivation temporaire demandée le 2026-12-07 le temps de finaliser la
@@ -59,6 +68,7 @@ export function AdminSpelcDashboard() {
       {tab === "Participation par établissement" && <EtablissementsTab scope={scope} spelc={spelc} />}
       {tab === "Adhérents" && <AdherentsPanel spelc={spelc} />}
       {tab === "Relances adhérents" && <BrevoPanel spelc={spelc} />}
+      {tab === "Communication" && <MesCommunicationsPanel />}
     </div>
   );
 }

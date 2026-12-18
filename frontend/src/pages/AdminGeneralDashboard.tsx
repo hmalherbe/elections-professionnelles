@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContaine
 import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
+import { CommunicationPanel } from "../components/CommunicationPanel";
 import { CourbeCard } from "../components/CourbeCard";
 import { DocumentsPanel } from "../components/DocumentsPanel";
 import { FileUploadCard } from "../components/FileUploadCard";
@@ -40,6 +41,7 @@ const TABS = [
   "Adhérents",
   "Référentiels",
   "Documents",
+  "Communication",
   "Paramètres",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -75,6 +77,7 @@ export function AdminGeneralDashboard() {
       {tab === "Adhérents" && <AdherentsAdminPanel />}
       {tab === "Référentiels" && <ReferentielsPanel />}
       {tab === "Documents" && <DocumentsAdminPanel />}
+      {tab === "Communication" && <CommunicationPanel />}
       {tab === "Paramètres" && <ParametresPanel />}
     </div>
   );
@@ -2211,10 +2214,12 @@ function UsersPanel() {
     spelc: "",
     nom: "",
     prenom: "",
+    mobile: "",
   });
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editEmail, setEditEmail] = useState("");
+  const [editMobile, setEditMobile] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
 
   function refresh() {
@@ -2224,13 +2229,14 @@ function UsersPanel() {
   function startEditEmail(u: ManagedUser) {
     setEditingId(u.id);
     setEditEmail(u.email);
+    setEditMobile(u.mobile ?? "");
     setEditError(null);
   }
 
   async function saveEmail(id: number) {
     setEditError(null);
     try {
-      await api.put(`/admin/users/${id}`, { email: editEmail });
+      await api.put(`/admin/users/${id}`, { email: editEmail, mobile: editMobile });
       setEditingId(null);
       refresh();
     } catch (err) {
@@ -2255,8 +2261,9 @@ function UsersPanel() {
         spelc: form.role === "admin_spelc" ? form.spelc : undefined,
         nom: form.nom || undefined,
         prenom: form.prenom || undefined,
+        mobile: form.mobile || undefined,
       });
-      setForm({ email: "", password: "", role: "admin_academique", academie: "", spelc: "", nom: "", prenom: "" });
+      setForm({ email: "", password: "", role: "admin_academique", academie: "", spelc: "", nom: "", prenom: "", mobile: "" });
       refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -2294,6 +2301,13 @@ function UsersPanel() {
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
+          <input
+            type="tel"
+            placeholder="Mobile (optionnel, pour SMS)"
+            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={form.mobile}
+            onChange={(e) => setForm({ ...form, mobile: e.target.value })}
           />
           <select
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
@@ -2347,6 +2361,7 @@ function UsersPanel() {
               <th className="py-2 pr-4">Nom</th>
               <th className="px-4 py-2">Prénom</th>
               <th className="px-4 py-2">Email</th>
+              <th className="px-4 py-2">Mobile</th>
               <th className="px-4 py-2">Rôle</th>
               <th className="px-4 py-2">Périmètre</th>
               <th className="px-4 py-2">Mot de passe</th>
@@ -2396,6 +2411,23 @@ function UsersPanel() {
                         Modifier
                       </button>
                     </span>
+                  )}
+                </td>
+                <td className="px-4 py-1.5 text-slate-500">
+                  {editingId === u.id ? (
+                    <input
+                      type="tel"
+                      placeholder="Mobile"
+                      className="w-32 rounded-md border border-slate-300 px-1.5 py-1 text-sm"
+                      value={editMobile}
+                      onChange={(e) => setEditMobile(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEmail(u.id);
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                    />
+                  ) : (
+                    u.mobile ?? "—"
                   )}
                 </td>
                 <td className="px-4 py-1.5">{u.role}</td>

@@ -6,13 +6,22 @@ import { CourbeCard } from "../components/CourbeCard";
 import { DocumentsPanel } from "../components/DocumentsPanel";
 import { EtablissementsTab } from "../components/EtablissementsTab";
 import { FileUploadCard } from "../components/FileUploadCard";
+import { MesCommunicationsPanel } from "../components/MesCommunicationsPanel";
 import { ScopeToggle } from "../components/ScopeToggle";
 import { ScrutinsTab } from "../components/ScrutinsTab";
 import { api, qs } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { CourbePoint, ImportRecord } from "../lib/types";
 
-const TABS = ["Vue académie", "Résultats 2022", "Participation par établissement", "Scrutins", "Imports", "Documents"] as const;
+const TABS = [
+  "Vue académie",
+  "Résultats 2022",
+  "Participation par établissement",
+  "Scrutins",
+  "Imports",
+  "Documents",
+  "Communication",
+] as const;
 type Tab = (typeof TABS)[number];
 
 export function AdminAcademiqueDashboard() {
@@ -37,7 +46,7 @@ export function AdminAcademiqueDashboard() {
             </button>
           ))}
         </div>
-        {tab !== "Imports" && tab !== "Résultats 2022" && <ScopeToggle scope={scope} onChange={setScope} />}
+        {tab !== "Imports" && tab !== "Résultats 2022" && tab !== "Communication" && <ScopeToggle scope={scope} onChange={setScope} />}
       </div>
 
       {tab === "Vue académie" && <VueAcademie academie={academie} scope={scope} />}
@@ -46,6 +55,7 @@ export function AdminAcademiqueDashboard() {
       {tab === "Participation par établissement" && <EtablissementsTab scope={scope} academie={academie} />}
       {tab === "Imports" && <ImportsPanel academie={academie} />}
       {tab === "Documents" && <DocumentsTab academie={academie} />}
+      {tab === "Communication" && <MesCommunicationsPanel />}
     </div>
   );
 }

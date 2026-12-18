@@ -299,6 +299,33 @@ export function migrate(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_document_folders_parent ON document_folders(parent_id);
     CREATE INDEX IF NOT EXISTS idx_document_folders_scope ON document_folders(scope, academie, spelc);
+
+    -- Communications de l'admin général vers les gestionnaires académiques/
+    -- Spelc (onglet "Communication") : un message, diffusé à un ensemble
+    -- d'académies et/ou de Spelcs (voir communication_targets), avec
+    -- notification mail/SMS aux comptes concernés au moment de l'envoi.
+    CREATE TABLE IF NOT EXISTS communications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id),
+      mail_sent INTEGER NOT NULL DEFAULT 0,
+      mail_errors INTEGER NOT NULL DEFAULT 0,
+      sms_sent INTEGER NOT NULL DEFAULT 0,
+      sms_errors INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    -- Une ligne par académie OU par Spelc ciblé (pas de table de jointure
+    -- séparée par type : plus simple à agréger et à afficher qu'une table
+    -- par type de cible, et les deux ensembles sont de toute façon traités
+    -- indépendamment partout où cette table est lue).
+    CREATE TABLE IF NOT EXISTS communication_targets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      communication_id INTEGER NOT NULL REFERENCES communications(id) ON DELETE CASCADE,
+      target_type TEXT NOT NULL CHECK (target_type IN ('academie','spelc')),
+      target_value TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_communication_targets_communication ON communication_targets(communication_id);
+    CREATE INDEX IF NOT EXISTS idx_communication_targets_lookup ON communication_targets(target_type, target_value);
   `);
 
   addColumnIfMissing("users", "nom", "TEXT");
@@ -345,6 +372,11 @@ export function migrate(): void {
   // par défaut pour les lignes déjà existantes (mail y compris, resté
   // toujours Brevo).
   addColumnIfMissing("relance_tracking", "provider", "TEXT NOT NULL DEFAULT 'Brevo'");
+  // Mobile du compte (admin académique/Spelc) — optionnel, renseigné par
+  // l'admin général dans la gestion des utilisateurs, pour la notification
+  // SMS de l'onglet "Communication" (voir routes/communications.ts). Jamais
+  // utilisé ailleurs (pas de confusion avec le mobile d'un adhérent).
+  addColumnIfMissing("users", "mobile", "TEXT");
 
   migrateScopeIncludesGeneral();
   migrateFuzzyMatchesToIdentity();

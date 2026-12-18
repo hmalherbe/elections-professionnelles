@@ -196,6 +196,20 @@ export interface ManagedUser {
   spelc: string | null;
   nom: string | null;
   prenom: string | null;
+  mobile: string | null;
   must_change_password: number;
   created_at: string;
+}
+
+export interface CommunicationSummary {
+  id: number;
+  message: string;
+  createdAt: string;
+  createdByEmail: string | null;
+  academies: string[];
+  spelcs: string[];
+  mailSent: number;
+  mailErrors: number;
+  smsSent: number;
+  smsErrors: number;
 }
