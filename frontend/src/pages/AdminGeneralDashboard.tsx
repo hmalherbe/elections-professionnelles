@@ -2233,7 +2233,6 @@ function UsersPanel() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editEmail, setEditEmail] = useState("");
   const [editMobile, setEditMobile] = useState("");
-  const [editNotificationChannel, setEditNotificationChannel] = useState<ManagedUser["notification_channel"]>("email");
   const [editError, setEditError] = useState<string | null>(null);
 
   function refresh() {
@@ -2244,20 +2243,33 @@ function UsersPanel() {
     setEditingId(u.id);
     setEditEmail(u.email);
     setEditMobile(u.mobile ?? "");
-    setEditNotificationChannel(u.notification_channel);
     setEditError(null);
   }
 
   async function saveEmail(id: number) {
     setEditError(null);
     try {
-      await api.put(`/admin/users/${id}`, { email: editEmail, mobile: editMobile, notificationChannel: editNotificationChannel });
+      await api.put(`/admin/users/${id}`, { email: editEmail, mobile: editMobile });
       setEditingId(null);
       refresh();
     } catch (err) {
       setEditError((err as Error).message);
     }
   }
+
+  /** Changement direct, sans passer par le mode édition (bouton "Modifier") —
+   * on renvoie l'email et le mobile actuels tels quels pour ne pas les
+   * écraser (PUT /admin/users/:id attend toujours ces deux champs). */
+  async function changeNotificationChannel(u: ManagedUser, channel: ManagedUser["notification_channel"]) {
+    setError(null);
+    try {
+      await api.put(`/admin/users/${u.id}`, { email: u.email, mobile: u.mobile ?? undefined, notificationChannel: channel });
+      refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   useEffect(() => {
     refresh();
     api.get<{ academies: string[] }>("/admin/reference/academies").then((r) => setAcademies(r.academies));
@@ -2477,19 +2489,15 @@ function UsersPanel() {
                   )}
                 </td>
                 <td className="px-4 py-1.5 text-slate-500">
-                  {editingId === u.id ? (
-                    <select
-                      className="rounded-md border border-slate-300 px-1.5 py-1 text-sm"
-                      value={editNotificationChannel}
-                      onChange={(e) => setEditNotificationChannel(e.target.value as ManagedUser["notification_channel"])}
-                    >
-                      <option value="email">E-mail</option>
-                      <option value="sms">SMS</option>
-                      <option value="none">Aucune</option>
-                    </select>
-                  ) : (
-                    NOTIFICATION_CHANNEL_LABELS[u.notification_channel]
-                  )}
+                  <select
+                    className="rounded-md border border-slate-300 px-1.5 py-1 text-sm"
+                    value={u.notification_channel}
+                    onChange={(e) => changeNotificationChannel(u, e.target.value as ManagedUser["notification_channel"])}
+                  >
+                    <option value="email">{NOTIFICATION_CHANNEL_LABELS.email}</option>
+                    <option value="sms">{NOTIFICATION_CHANNEL_LABELS.sms}</option>
+                    <option value="none">{NOTIFICATION_CHANNEL_LABELS.none}</option>
+                  </select>
                 </td>
                 <td className="px-4 py-1.5">{ROLE_LABELS[u.role]}</td>
                 <td className="px-4 py-1.5 text-slate-500">
