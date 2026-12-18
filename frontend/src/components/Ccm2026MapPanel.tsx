@@ -8,6 +8,7 @@ import {
   OS_LABELS_2026,
   PROVENANCE_LABELS,
   formatVotes2026,
+  hasEntry2026,
   leaderInfo2026,
   siegesFor2026,
   votesFor2026,
@@ -312,9 +313,10 @@ export function Ccm2026MapPanel() {
                     <td className="py-1.5 pr-4 text-slate-700">{name}</td>
                     {ALL_OS_2026.map((os) => {
                       const v = valueFor(academie[degre], os, metric);
+                      const present = hasEntry2026(academie[degre], os);
                       return (
                         <td key={os} className={`px-3 py-1.5 text-right tabular-nums ${v ? "text-slate-700" : "text-slate-300"}`}>
-                          {v === null ? "n.c." : v ? (metric === "votes" ? formatVotes2026(v) : v) : "–"}
+                          {!present ? "–" : v === null ? "n.c." : v ? (metric === "votes" ? formatVotes2026(v) : v) : "–"}
                         </td>
                       );
                     })}

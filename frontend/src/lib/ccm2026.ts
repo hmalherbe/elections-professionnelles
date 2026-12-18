@@ -93,6 +93,13 @@ export function votesFor2026(entries: Ccm2026OsEntry[], os: string): number | nu
   return e ? e.votes : null;
 }
 
+/** L'organisation n'a tout simplement pas présenté de liste dans ce
+ * scrutin — à distinguer de Ccm2026OsEntry.votes === null (liste présentée,
+ * mais nombre de voix non communiqué dans la source, ex. Aix-Marseille). */
+export function hasEntry2026(entries: Ccm2026OsEntry[], os: string): boolean {
+  return entries.some((e) => e.os === os);
+}
+
 export function siegesFor2026(entries: Ccm2026OsEntry[], os: string): number {
   return entries.find((e) => e.os === os)?.sieges ?? 0;
 }
