@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Card } from "./Card";
+import { FileUploadCard } from "./FileUploadCard";
 import { api, qs } from "../lib/api";
 import { parseSqliteUtc } from "../lib/date";
 import { useAuth } from "../lib/auth";
@@ -393,6 +394,20 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
     }
   }
 
+  async function importList(file: File) {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("scrutin", scrutin);
+    const res = await api.upload<{ count: number; errors: { row: number; message: string }[] }>("/candidats/import", fd);
+    refresh();
+    return (
+      `${res.count} candidat(s) importé(s) pour ${scrutin} (liste précédente remplacée).` +
+      (res.errors.length > 0
+        ? ` ${res.errors.length} ligne(s) ignorée(s) : ${res.errors.map((e) => `ligne ${e.row} (${e.message})`).join(", ")}`
+        : "")
+    );
+  }
+
   return (
     <div className="space-y-4">
       <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -466,6 +481,16 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
           </form>
           {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
         </Card>
+      )}
+
+      {!isAdminGeneral && (
+        <FileUploadCard
+          title={`Import de la liste — ${scrutin}`}
+          subtitle={`Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace ENTIÈREMENT la liste de candidats "${scrutin}" déjà saisie pour ce Spelc (les autres scrutins ne sont pas touchés). Le collège est facultatif.`}
+          expectedColumns={["Rang", "Nom", "Prénom", "Collège"]}
+          accept=".csv,.xlsx"
+          onUpload={importList}
+        />
       )}
 
       <Card title={`Candidats — ${scrutin}`}>

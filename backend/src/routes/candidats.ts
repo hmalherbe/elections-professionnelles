@@ -1,6 +1,9 @@
 import { Router } from "express";
+import multer from "multer";
 import { db } from "../db/index.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { loadWorkbook, rowsAsObjects } from "../lib/xlsx.js";
+import { parseCsvBuffer } from "../lib/csv.js";
 
 /**
  * Listes de candidats par Spelc et par scrutin (CCMD/CCMI/CCMA/CCML), saisies
@@ -11,6 +14,7 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
 router.use(requireAuth, requireRole("admin_general", "admin_spelc"));
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 const SCRUTINS = ["CCMD", "CCMI", "CCMA", "CCML"];
 
@@ -111,6 +115,84 @@ router.delete("/:id", (req, res) => {
   }
   db.prepare("DELETE FROM candidats WHERE id = ?").run(req.params.id);
   res.status(204).end();
+});
+
+/**
+ * Import de la liste complète d'un scrutin (CSV/Excel), en plus de la
+ * saisie manuelle (demande du 2026-12-19) — colonnes attendues : Rang, Nom,
+ * Prénom, Collège (facultatif). Remplace ENTIÈREMENT la liste existante de
+ * ce (Spelc, scrutin) : un import représente la liste ordonnée complète du
+ * scrutin, jamais un ajout partiel (mêmes risques de doublon de rang qu'un
+ * ajout manuel répété) — même principe que l'import des adhérents
+ * (routes/adherents.ts).
+ */
+router.post("/import", requireRole("admin_spelc"), upload.single("file"), async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: "Fichier requis." });
+    return;
+  }
+  const user = req.user!;
+  const scrutin = req.body?.scrutin as string | undefined;
+  if (!scrutin || !SCRUTINS.includes(scrutin)) {
+    res.status(400).json({ error: "Scrutin invalide (CCMD/CCMI/CCMA/CCML)." });
+    return;
+  }
+  if (!user.spelc) {
+    res.status(400).json({ error: "Seul un admin Spelc peut importer ses candidats." });
+    return;
+  }
+
+  try {
+    const isCsv = /\.csv$/i.test(req.file.originalname);
+    const rows: Record<string, unknown>[] = isCsv
+      ? parseCsvBuffer(req.file.buffer)
+      : rowsAsObjects((await loadWorkbook(req.file.buffer)).worksheets[0]);
+
+    const toInsert: { rang: number; nom: string; prenom: string; college: string | null }[] = [];
+    const errors: { row: number; message: string }[] = [];
+    rows.forEach((row, idx) => {
+      const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
+        acc[k.toLowerCase().trim()] = row[k];
+        return acc;
+      }, {});
+      const rang = keys["rang"];
+      const nom = keys["nom"];
+      const prenom = keys["prenom"] ?? keys["prénom"];
+      const college = keys["college"] ?? keys["collège"];
+      if (!rang && !nom && !prenom) return; // ligne vide
+      const rangNum = Number(rang);
+      if (!Number.isInteger(rangNum) || rangNum < 1) {
+        errors.push({ row: idx + 2, message: "Rang invalide (entier >= 1 attendu)." });
+        return;
+      }
+      if (!nom || !String(nom).trim()) {
+        errors.push({ row: idx + 2, message: "Nom requis." });
+        return;
+      }
+      if (!prenom || !String(prenom).trim()) {
+        errors.push({ row: idx + 2, message: "Prénom requis." });
+        return;
+      }
+      toInsert.push({
+        rang: rangNum,
+        nom: String(nom).trim(),
+        prenom: String(prenom).trim(),
+        college: college && String(college).trim() ? String(college).trim() : null,
+      });
+    });
+
+    const del = db.prepare("DELETE FROM candidats WHERE spelc = ? AND scrutin = ?");
+    const insert = db.prepare("INSERT INTO candidats (spelc, scrutin, rang, nom, prenom, college) VALUES (?, ?, ?, ?, ?, ?)");
+    const tx = db.transaction(() => {
+      del.run(user.spelc, scrutin);
+      for (const c of toInsert) insert.run(user.spelc, scrutin, c.rang, c.nom, c.prenom, c.college);
+    });
+    tx();
+
+    res.status(201).json({ count: toInsert.length, errors });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
 });
 
 export default router;
