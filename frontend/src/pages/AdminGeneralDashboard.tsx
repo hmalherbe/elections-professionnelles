@@ -33,6 +33,7 @@ import type {
 
 const TABS = [
   "Descriptif applicatif",
+  "Vue générale",
   "Vue nationale",
   "Résultats CCM 2022",
   "Résultats CCM 2026",
@@ -70,6 +71,7 @@ export function AdminGeneralDashboard() {
       </div>
 
       {tab === "Descriptif applicatif" && <DescriptifApplicatifTab />}
+      {tab === "Vue générale" && <VueGenerale />}
       {tab === "Vue nationale" && <VueNationale />}
       {tab === "Résultats CCM 2022" && <Ccm2022MapPanel />}
       {tab === "Résultats CCM 2026" && <Ccm2026MapPanel />}
@@ -883,6 +885,91 @@ function VoixSpelcVsObjectif2022Card({
         </ResponsiveContainer>
       </div>
     </Card>
+  );
+}
+
+interface TauxPair {
+  generale: { votants: number; nonVotants: number };
+  adherents: { votants: number; nonVotants: number };
+}
+
+function sommeNationale(
+  tree: AcademieNode[],
+  votantsKey: "votantsCcmi" | "votantsCcma" | "adherentsVotantsCcmi" | "adherentsVotantsCcma",
+  inscritsKey: "inscritsCcmi" | "inscritsCcma" | "adherentsInscritsCcmi" | "adherentsInscritsCcma"
+): { votants: number; nonVotants: number } {
+  const votants = tree.reduce((sum, n) => sum + n[votantsKey], 0);
+  const inscrits = tree.reduce((sum, n) => sum + n[inscritsKey], 0);
+  return { votants, nonVotants: inscrits - votants };
+}
+
+/**
+ * Nouvel onglet dédié (demande du 2026-12-19) : les 3 niveaux de scrutin
+ * suivis au national (CCMMEP, CCMI local, CCMA local) affichés directement
+ * côte à côte, chacun avec sa participation générale (tous les électeurs du
+ * territoire) à gauche et sa participation des seuls adhérents/sympathisants
+ * à droite — plus besoin de naviguer entre plusieurs filtres pour comparer
+ * les 3. CCMI/CCMA "local" et leurs totaux "générale" nationaux sont
+ * obtenus en sommant /stats/participation-tree (déjà calculé académie par
+ * académie pour la Vue nationale) plutôt que par un nouvel endpoint dédié.
+ */
+function VueGenerale() {
+  const [tree, setTree] = useState<AcademieNode[]>([]);
+  const [camembertCcmmep, setCamembertCcmmep] = useState({ votants: 0, nonVotants: 0 });
+  const [camembertCcmmepAdherents, setCamembertCcmmepAdherents] = useState({ votants: 0, nonVotants: 0 });
+
+  useEffect(() => {
+    api.get<{ tree: AcademieNode[] }>("/stats/participation-tree").then((r) => setTree(r.tree));
+    api.get<{ votants: number; nonVotants: number }>("/stats/camembert?scope=national").then(setCamembertCcmmep);
+    api
+      .get<{ votants: number; nonVotants: number }>("/stats/camembert-adherents?scope=national")
+      .then(setCamembertCcmmepAdherents);
+  }, []);
+
+  const sections: { key: string; label: string; taux: TauxPair }[] = [
+    {
+      key: "ccmmep",
+      label: "CCMMEP local",
+      taux: { generale: camembertCcmmep, adherents: camembertCcmmepAdherents },
+    },
+    {
+      key: "ccmi",
+      label: "CCMI local (1er degré)",
+      taux: {
+        generale: sommeNationale(tree, "votantsCcmi", "inscritsCcmi"),
+        adherents: sommeNationale(tree, "adherentsVotantsCcmi", "adherentsInscritsCcmi"),
+      },
+    },
+    {
+      key: "ccma",
+      label: "CCMA local (2nd degré)",
+      taux: {
+        generale: sommeNationale(tree, "votantsCcma", "inscritsCcma"),
+        adherents: sommeNationale(tree, "adherentsVotantsCcma", "adherentsInscritsCcma"),
+      },
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {sections.map(({ key, label, taux }) => (
+        <div key={key} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="text-sm font-semibold text-slate-800">{label}</h3>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <CamembertCard
+              title="Taux de participation générale"
+              votants={taux.generale.votants}
+              nonVotants={taux.generale.nonVotants}
+            />
+            <CamembertCard
+              title="Taux de vote des adhérents / sympathisants"
+              votants={taux.adherents.votants}
+              nonVotants={taux.adherents.nonVotants}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
