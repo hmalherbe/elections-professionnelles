@@ -13,6 +13,16 @@ import {
 import { parseEmargementsJson } from "../parsers/emargements.js";
 import { buildElecteursAcademiques, deleteElecteursAcademiques } from "../services/electeursAcademiques.js";
 import { loadWorkbook, rowsAsObjects } from "../lib/xlsx.js";
+import { notifyImportUpdate } from "../services/importNotifications.js";
+
+/** Ne doit jamais faire échouer un import pourtant réussi (voir
+ * notifyImportUpdate) : un souci d'envoi (Brevo/SMS indisponible...) reste
+ * silencieux côté réponse HTTP, seul le serveur en garde trace (stderr). */
+function notifyImportUpdateSafe(params: Parameters<typeof notifyImportUpdate>[0]): void {
+  notifyImportUpdate(params).catch((err) => {
+    console.error("notifyImportUpdate a échoué :", err);
+  });
+}
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024 } });
@@ -36,6 +46,7 @@ router.post("/ccmmep", requireRole("admin_general"), upload.single("file"), (req
       importedBy: req.user!.id,
       snapshotDate,
     });
+    notifyImportUpdateSafe({ scope: "national", academie: null, degres: [], rowCount: result.rowCount, votants: result.votants });
     res.status(201).json(result);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -95,6 +106,13 @@ router.post(
         snapshotDate,
       });
       const crossDegreDuplicates = findCrossDegreDuplicates(academie);
+      notifyImportUpdateSafe({
+        scope: "academique",
+        academie,
+        degres: [degre as "1D" | "2D"],
+        rowCount: result.rowCount,
+        votants: result.votants,
+      });
       res.status(201).json({ ...result, ...(crossDegreDuplicates.length > 0 ? { crossDegreDuplicates } : {}) });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -233,6 +251,21 @@ router.post("/academique-zip", requireRole("admin_general"), upload.single("file
       errors,
     });
     return;
+  }
+
+  // Une notification par académie (pas par fichier) : un zip regroupe
+  // souvent le 1D ET le 2D de la même académie, ce qui enverrait sinon 2
+  // mails/SMS identiques le même jour au même admin Spelc.
+  const byAcademie = new Map<string, { degres: ("1D" | "2D")[]; rowCount: number; votants: number }>();
+  for (const r of results) {
+    const acc = byAcademie.get(r.academie) ?? { degres: [], rowCount: 0, votants: 0 };
+    acc.degres.push(r.degre);
+    acc.rowCount += r.rowCount;
+    acc.votants += r.votants;
+    byAcademie.set(r.academie, acc);
+  }
+  for (const [academie, acc] of byAcademie.entries()) {
+    notifyImportUpdateSafe({ scope: "academique", academie, degres: acc.degres, rowCount: acc.rowCount, votants: acc.votants });
   }
 
   res.status(201).json({

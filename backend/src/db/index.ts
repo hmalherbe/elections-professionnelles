@@ -372,6 +372,14 @@ export function migrate(): void {
   addColumnIfMissing("spelc_settings", "sms_sender", "TEXT");
   addColumnIfMissing("adherents", "nom_naissance", "TEXT");
   addColumnIfMissing("adherents", "nom_naissance_norm", "TEXT");
+  // "adherent" (par défaut, préserve le comportement des imports déjà en
+  // place) ou "sympathisant" — deux listes distinctes au sein de la même
+  // table (demande du 2026-12-19), pour cibler les relances séparément
+  // (voir routes/brevo.ts) sans toucher aux statistiques "adhérents"
+  // existantes ailleurs dans l'appli (adherentExistsClause() n'est pas
+  // filtrée par catégorie : elle continue de représenter tous les contacts
+  // déposés par le Spelc, sympathisants compris, comme avant cette colonne).
+  addColumnIfMissing("adherents", "categorie", "TEXT NOT NULL DEFAULT 'adherent'");
   // Symétrique côté émargements : certains fichiers électeurs distinguent un
   // nom d'usage (colonne "nom" existante) d'un nom de naissance — ex. nom
   // marital différent — nécessaire pour le rapprochement si l'adhérent est

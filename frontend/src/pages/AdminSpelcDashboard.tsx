@@ -136,6 +136,10 @@ function VueSpelc({ spelc, scope }: { spelc: string; scope: "national" | "academ
   );
 }
 
+type AdherentCategorie = "adherent" | "sympathisant";
+
+const CATEGORIE_LABELS: Record<AdherentCategorie, string> = { adherent: "Adhérent", sympathisant: "Sympathisant" };
+
 interface Adherent {
   id: number;
   nom: string;
@@ -143,6 +147,7 @@ interface Adherent {
   nom_naissance: string | null;
   mail: string | null;
   mobile: string | null;
+  categorie: AdherentCategorie;
 }
 
 interface FuzzyMatch {
@@ -160,6 +165,7 @@ interface FuzzyMatch {
 function AdherentsPanel({ spelc }: { spelc: string }) {
   const [adherents, setAdherents] = useState<Adherent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filtre, setFiltre] = useState<"all" | AdherentCategorie>("all");
 
   function refresh() {
     setError(null);
@@ -170,23 +176,52 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
   }
   useEffect(refresh, [spelc]);
 
+  const visibles = (adherents ?? []).filter((a) => filtre === "all" || a.categorie === filtre);
+  const nbAdherents = (adherents ?? []).filter((a) => a.categorie === "adherent").length;
+  const nbSympathisants = (adherents ?? []).filter((a) => a.categorie === "sympathisant").length;
+
+  async function upload(file: File, categorie: AdherentCategorie) {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("categorie", categorie);
+    const res = await api.upload<{ count: number }>("/adherents/upload", fd);
+    refresh();
+    return `${res.count} ${CATEGORIE_LABELS[categorie].toLowerCase()}(s) importé(s).`;
+  }
+
   return (
     <div className="space-y-4">
-      <FileUploadCard
-        title="Import des adhérents"
-        subtitle="Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace entièrement la liste précédente pour ce Spelc. Le nom de naissance est facultatif : il sert uniquement au rapprochement approximatif si le nom actuel ne suffit pas à retrouver la personne dans les émargements (ex. nom d'épouse)."
-        expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance"]}
-        accept=".csv,.xlsx"
-        onUpload={async (file) => {
-          const fd = new FormData();
-          fd.append("file", file);
-          const res = await api.upload<{ count: number }>("/adherents/upload", fd);
-          refresh();
-          return `${res.count} adhérents importés.`;
-        }}
-      />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FileUploadCard
+          title="Import des adhérents"
+          subtitle="Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace entièrement la liste « adhérents » précédente pour ce Spelc (sans toucher aux sympathisants). Le nom de naissance est facultatif : il sert uniquement au rapprochement approximatif si le nom actuel ne suffit pas à retrouver la personne dans les émargements (ex. nom d'épouse)."
+          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance"]}
+          accept=".csv,.xlsx"
+          onUpload={(file) => upload(file, "adherent")}
+        />
+        <FileUploadCard
+          title="Import des sympathisants"
+          subtitle="Même format que l'import des adhérents. Liste distincte : remplace uniquement la liste « sympathisants » précédente pour ce Spelc, sans toucher aux adhérents. Permet de cibler les relances séparément (onglet Relances adhérents)."
+          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance"]}
+          accept=".csv,.xlsx"
+          onUpload={(file) => upload(file, "sympathisant")}
+        />
+      </div>
       {error && <p className="text-sm text-red-600">Erreur lors du chargement des adhérents : {error}</p>}
-      <Card title="Adhérents" subtitle={`${adherents?.length ?? (error ? "—" : "0")} adhérents`}>
+      <Card title="Adhérents et sympathisants" subtitle={`${nbAdherents} adhérent(s) · ${nbSympathisants} sympathisant(s)`}>
+        <div className="mb-3 inline-flex rounded-md border border-slate-200 bg-slate-50 p-1">
+          {(["all", "adherent", "sympathisant"] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFiltre(f)}
+              className={`rounded px-3 py-1 text-sm font-medium ${
+                filtre === f ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {f === "all" ? "Tous" : CATEGORIE_LABELS[f] + "s"}
+            </button>
+          ))}
+        </div>
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-white">
@@ -196,16 +231,26 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
                 <th className="px-4 py-2">Prénom</th>
                 <th className="px-4 py-2">Mail</th>
                 <th className="px-4 py-2">Mobile</th>
+                <th className="px-4 py-2">Catégorie</th>
               </tr>
             </thead>
             <tbody>
-              {(adherents ?? []).map((a) => (
+              {visibles.map((a) => (
                 <tr key={a.id} className="border-b border-slate-100">
                   <td className="py-1.5 pr-4">{a.nom}</td>
                   <td className="px-4 py-1.5 text-slate-500">{a.nom_naissance ?? "—"}</td>
                   <td className="px-4 py-1.5">{a.prenom}</td>
                   <td className="px-4 py-1.5 text-slate-500">{a.mail ?? "—"}</td>
                   <td className="px-4 py-1.5 text-slate-500">{a.mobile ?? "—"}</td>
+                  <td className="px-4 py-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        a.categorie === "adherent" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"
+                      }`}
+                    >
+                      {CATEGORIE_LABELS[a.categorie]}
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -622,6 +667,10 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
   const [trackingChecking, setTrackingChecking] = useState(false);
   const [trackingTypeFilter, setTrackingTypeFilter] = useState<"all" | "mail" | "sms">("all");
   const [trackingClearMsg, setTrackingClearMsg] = useState<string | null>(null);
+  // Cible de la campagne : tous les contacts du Spelc, ou une seule des deux
+  // listes distinctes (adhérents/sympathisants, voir AdherentsPanel) —
+  // demande du 2026-12-19.
+  const [categorieCible, setCategorieCible] = useState<"all" | "adherent" | "sympathisant">("all");
   const [preview, setPreview] = useState<{ mailRecipients: number; smsRecipients: number; restantARelancer: number } | null>(
     null
   );
@@ -728,10 +777,12 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
   // crédits Brevo restants pour avertir avant l'envoi plutôt qu'après.
   useEffect(() => {
     api
-      .get<{ mailRecipients: number; smsRecipients: number; restantARelancer: number }>("/brevo/campaigns/preview")
+      .get<{ mailRecipients: number; smsRecipients: number; restantARelancer: number }>(
+        `/brevo/campaigns/preview${qs({ categorie: categorieCible === "all" ? undefined : categorieCible })}`
+      )
       .then(setPreview)
       .catch(() => setPreview(null));
-  }, [spelc]);
+  }, [spelc, categorieCible]);
 
   async function sendTestMail() {
     setTestMailBusy(true);
@@ -779,7 +830,7 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
       await api.put("/brevo/templates/email", { spelc, ...emailTemplate });
       const res = await api.post<{ sent: number; errors: number; alreadySent: number; total: number }>(
         "/brevo/campaigns/email",
-        {}
+        { categorie: categorieCible === "all" ? undefined : categorieCible }
       );
       setMessage(
         `Mails : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.` +
@@ -800,7 +851,7 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
       await api.put("/brevo/templates/sms", { spelc, body: smsTemplate.body });
       const res = await api.post<{ sent: number; errors: number; alreadySent: number; total: number; quotaReached: boolean }>(
         "/brevo/campaigns/sms",
-        {}
+        { categorie: categorieCible === "all" ? undefined : categorieCible }
       );
       setMessage(
         `SMS : ${res.sent}/${res.total} envoyés, ${res.errors} erreurs.` +
@@ -860,13 +911,38 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
 
   return (
     <div className="space-y-4">
+      <Card title="Cible de la relance">
+        <p className="mb-3 text-sm text-slate-500">
+          Choisissez qui est concerné par les compteurs et les campagnes ci-dessous : tous les contacts de ce Spelc,
+          ou une seule des deux listes distinctes (voir onglet « Adhérents »).
+        </p>
+        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-1">
+          {(["all", "adherent", "sympathisant"] as const).map((c) => (
+            <button
+              key={c}
+              onClick={() => setCategorieCible(c)}
+              className={`rounded px-3 py-1 text-sm font-medium ${
+                categorieCible === c ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {c === "all" ? "Tous" : c === "adherent" ? "Adhérents seuls" : "Sympathisants seuls"}
+            </button>
+          ))}
+        </div>
+      </Card>
+
       <Card title="Adhérents restants à relancer">
         <p className="text-2xl font-semibold text-slate-900">
           {preview ? preview.restantARelancer.toLocaleString("fr-FR") : "—"}
         </p>
         <p className="text-sm text-slate-500">
-          Adhérents de ce Spelc n'ayant pas encore voté (scrutin national et/ou local), quels que soient leurs
-          coordonnées et les réglages d'envoi ci-dessous.
+          {categorieCible === "all"
+            ? "Adhérents et sympathisants"
+            : categorieCible === "adherent"
+              ? "Adhérents seuls"
+              : "Sympathisants seuls"}{" "}
+          de ce Spelc n'ayant pas encore voté (scrutin national et/ou local), quels que soient leurs coordonnées et
+          les réglages d'envoi ci-dessous.
         </p>
         <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
           {lastImports.length === 0 && <p className="text-slate-400">Académie introuvable dans le référentiel.</p>}
@@ -890,7 +966,7 @@ export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; rela
         </div>
       </Card>
 
-      <AdherentsARelancerCard spelc={spelc} />
+      <AdherentsARelancerCard spelc={spelc} categorie={categorieCible} />
 
       {!relanceOnly && (
         <SocialLinksEditor
@@ -1558,7 +1634,7 @@ const SCRUTIN_FILTER_LABELS: Record<ScrutinFilter, string> = {
  * ci-dessus — voir needsRelance côté serveur) : pour retrouver une personne
  * précise dans la liste plutôt qu'un simple total.
  */
-function AdherentsARelancerCard({ spelc }: { spelc: string }) {
+function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie: "all" | "adherent" | "sympathisant" }) {
   const [recipients, setRecipients] = useState<RelanceRecipient[]>([]);
   const [search, setSearch] = useState("");
   const [scrutinFilters, setScrutinFilters] = useState<Set<ScrutinFilter>>(new Set(["ccmmep", "1D", "2D"]));
@@ -1585,9 +1661,11 @@ function AdherentsARelancerCard({ spelc }: { spelc: string }) {
 
   useEffect(() => {
     api
-      .get<{ recipients: RelanceRecipient[] }>(`/brevo/campaigns/recipients${qs({ spelc })}`)
+      .get<{ recipients: RelanceRecipient[] }>(
+        `/brevo/campaigns/recipients${qs({ spelc, categorie: categorie === "all" ? undefined : categorie })}`
+      )
       .then((r) => setRecipients(r.recipients));
-  }, [spelc]);
+  }, [spelc, categorie]);
 
   function toggleSort(key: RelanceSortKey) {
     if (key === sortKey) {

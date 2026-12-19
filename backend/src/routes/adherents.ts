@@ -34,6 +34,20 @@ function sanitizeMobile(value: unknown): string | null {
   return str && !str.includes("@") ? str : null;
 }
 
+export type AdherentCategorie = "adherent" | "sympathisant";
+
+/** "adherent" par défaut (préserve le comportement d'avant la distinction
+ * adhérents/sympathisants, demande du 2026-12-19) — toute autre valeur que
+ * "sympathisant" (espaces/casse tolérés) retombe sur "adherent" plutôt que
+ * de rejeter l'import pour une case mal remplie. */
+function normalizeCategorie(value: unknown): AdherentCategorie {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase() === "sympathisant"
+    ? "sympathisant"
+    : "adherent";
+}
+
 router.use(requireAuth);
 
 router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.single("file"), async (req, res) => {
@@ -51,20 +65,25 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
     return;
   }
 
+  // "adherent" (liste par défaut) ou "sympathisant" — deux listes distinctes
+  // pour ce Spelc (voir normalizeCategorie) : chacune remplace UNIQUEMENT sa
+  // propre liste précédente, jamais l'autre catégorie.
+  const categorie = normalizeCategorie(req.body?.categorie);
+
   try {
     const isCsv = /\.csv$/i.test(req.file.originalname);
     const rows: Record<string, unknown>[] = isCsv
       ? parseCsvBuffer(req.file.buffer)
       : rowsAsObjects((await loadWorkbook(req.file.buffer)).worksheets[0]);
 
-    const del = db.prepare("DELETE FROM adherents WHERE spelc = ?");
+    const del = db.prepare("DELETE FROM adherents WHERE spelc = ? AND categorie = ?");
     const insert = db.prepare(
-      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     let count = 0;
     const tx = db.transaction(() => {
-      del.run(spelc);
+      del.run(spelc, categorie);
       for (const row of rows) {
         // colonnes attendues : nom, prenom, mail, numéro de mobile (ordre positionnel
         // toléré) puis, en option, nom de naissance — reconnue uniquement par son
@@ -94,13 +113,14 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
           nomNaissance ? normalizeName(String(nomNaissance)) : null,
           mail ? String(mail).trim() : null,
           mobile,
-          req.user!.id
+          req.user!.id,
+          categorie
         );
         count++;
       }
     });
     tx();
-    res.status(201).json({ count });
+    res.status(201).json({ count, categorie });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }
@@ -127,13 +147,17 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
       (db.prepare("SELECT spelc FROM ref_spelc").all() as { spelc: string }[]).map((r) => r.spelc)
     );
 
-    const del = db.prepare("DELETE FROM adherents WHERE spelc = ?");
+    const del = db.prepare("DELETE FROM adherents WHERE spelc = ? AND categorie = ?");
     const insert = db.prepare(
-      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
-    const bySpelc = new Map<string, Record<string, unknown>[]>();
+    // Regroupées par (spelc, categorie) plutôt que par spelc seul : une
+    // colonne "categorie" optionnelle (adherent/sympathisant, voir
+    // normalizeCategorie) permet de mêler les deux dans un seul fichier
+    // groupé sans que l'import de l'une efface l'autre pour ce Spelc.
+    const byKey = new Map<string, { spelc: string; categorie: AdherentCategorie; rows: Record<string, unknown>[] }>();
     const errors: { row: number; message: string }[] = [];
     rows.forEach((row, idx) => {
       const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
@@ -156,16 +180,20 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
         errors.push({ row: idx + 2, message: "Nom et/ou prénom manquant(s) — ligne ignorée." });
         return;
       }
-      const arr = bySpelc.get(spelc) ?? [];
-      arr.push(row);
-      bySpelc.set(spelc, arr);
+      const categorie = normalizeCategorie(keys["categorie"]);
+      const key = `${spelc}|${categorie}`;
+      const entry = byKey.get(key) ?? { spelc, categorie, rows: [] };
+      entry.rows.push(row);
+      byKey.set(key, entry);
     });
 
     let totalAdherents = 0;
+    const spelcsProcessed = new Set<string>();
     const tx = db.transaction(() => {
-      for (const [spelc, spelcRows] of bySpelc.entries()) {
-        del.run(spelc);
-        for (const row of spelcRows) {
+      for (const { spelc, categorie, rows: groupRows } of byKey.values()) {
+        spelcsProcessed.add(spelc);
+        del.run(spelc, categorie);
+        for (const row of groupRows) {
           const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
             acc[k.toLowerCase().trim()] = row[k];
             return acc;
@@ -186,7 +214,8 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
             nomNaissance ? normalizeName(String(nomNaissance)) : null,
             mail ? String(mail).trim() : null,
             mobile,
-            req.user!.id
+            req.user!.id,
+            categorie
           );
           totalAdherents++;
         }
@@ -194,7 +223,7 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
     });
     tx();
 
-    res.status(201).json({ spelcsProcessed: bySpelc.size, totalAdherents, errors });
+    res.status(201).json({ spelcsProcessed: spelcsProcessed.size, totalAdherents, errors });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }
@@ -224,9 +253,15 @@ router.get("/", requireRole("admin_spelc", "admin_general"), (req, res) => {
     res.status(403).json({ error: "Accès non autorisé à ce Spelc." });
     return;
   }
-  const rows = db
-    .prepare("SELECT id, nom, prenom, nom_naissance, mail, mobile FROM adherents WHERE spelc = ? ORDER BY nom")
-    .all(spelc);
+  const categorie = req.query.categorie as string | undefined;
+  const rows =
+    categorie === "adherent" || categorie === "sympathisant"
+      ? db
+          .prepare("SELECT id, nom, prenom, nom_naissance, mail, mobile, categorie FROM adherents WHERE spelc = ? AND categorie = ? ORDER BY nom")
+          .all(spelc, categorie)
+      : db
+          .prepare("SELECT id, nom, prenom, nom_naissance, mail, mobile, categorie FROM adherents WHERE spelc = ? ORDER BY nom")
+          .all(spelc);
   res.json({ adherents: rows });
 });
 

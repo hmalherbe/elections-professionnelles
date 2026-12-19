@@ -65,7 +65,10 @@ interface NotifiableUser {
   notification_channel: string;
 }
 
-async function notifyRecipients(params: { subject: string | null; body: string; recipientIds: number[] }): Promise<void> {
+/** Exporté pour réutilisation par d'autres déclencheurs de notification
+ * email/SMS respectant le canal choisi par chaque utilisateur (voir
+ * services/importNotifications.ts — alerte de mise à jour d'import). */
+export async function notifyRecipients(params: { subject: string | null; body: string; recipientIds: number[] }): Promise<void> {
   if (params.recipientIds.length === 0) return;
   const placeholders = params.recipientIds.map(() => "?").join(",");
   const users = db

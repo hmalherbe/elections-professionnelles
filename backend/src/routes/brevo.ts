@@ -263,6 +263,22 @@ export interface Recipient {
    * ce cas de "retrouvé, mais n'a pas encore voté". */
   localMatched: number;
   nationalMatched: number;
+  /** "adherent" ou "sympathisant" (voir adherents.categorie) — permet de
+   * cibler une campagne de relance sur l'une des deux listes, ou les deux
+   * (voir filterByCategorie ci-dessous). */
+  categorie: "adherent" | "sympathisant";
+}
+
+/** "all"/undefined = pas de filtre (comportement historique, les deux
+ * catégories confondues). Appliqué uniquement aux endpoints de campagne de
+ * relance (preview/recipients/email/sms) — ne touche jamais les
+ * statistiques "adhérents" calculées ailleurs via adherentExistsClause(). */
+export function filterByCategorie<T extends { categorie: "adherent" | "sympathisant" }>(
+  recipients: T[],
+  categorie: unknown
+): T[] {
+  if (categorie !== "adherent" && categorie !== "sympathisant") return recipients;
+  return recipients.filter((r) => r.categorie === categorie);
 }
 
 interface EmargementIdentityRow {
@@ -381,7 +397,9 @@ export function matchedAdherentsAsOf(spelc: string, cutoffIso: string): Recipien
 
 function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], nationalImportIds: number[]): Recipient[] {
   const adherentRows = db
-    .prepare("SELECT id, nom, prenom, mail, mobile, nom_norm, prenom_norm, nom_naissance_norm FROM adherents WHERE spelc = ?")
+    .prepare(
+      "SELECT id, nom, prenom, mail, mobile, nom_norm, prenom_norm, nom_naissance_norm, categorie FROM adherents WHERE spelc = ?"
+    )
     .all(spelc) as {
     id: number;
     nom: string;
@@ -391,6 +409,7 @@ function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], n
     nom_norm: string;
     prenom_norm: string;
     nom_naissance_norm: string | null;
+    categorie: "adherent" | "sympathisant";
   }[];
   if (adherentRows.length === 0) return [];
 
@@ -444,6 +463,7 @@ function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], n
       votantNational: national ? national.votant : null,
       localMatched: local ? 1 : 0,
       nationalMatched: national ? 1 : 0,
+      categorie: a.categorie,
     };
   });
 }
@@ -740,8 +760,10 @@ router.post("/templates/sms/preview", requireRole("admin_spelc", "admin_general"
  */
 router.get("/campaigns/preview", requireRole("admin_spelc"), (req, res) => {
   const spelc = req.user!.spelc!;
-
-  const adherents = matchedAdherents(spelc);
+  // "adherent"/"sympathisant" cible une seule des deux listes, toute autre
+  // valeur (absente, "all"...) garde les deux confondues — voir
+  // filterByCategorie.
+  const adherents = filterByCategorie(matchedAdherents(spelc), req.query.categorie);
   // Tant qu'aucun fichier d'émargement n'a été importé, matchedAdherents()
   // renvoie [] (voir plus haut) : on ne peut encore confirmer ni vote ni
   // rapprochement pour personne, donc tout le monde reste à relancer — le
@@ -751,7 +773,14 @@ router.get("/campaigns/preview", requireRole("admin_spelc"), (req, res) => {
   // adhérent jamais retrouvé n'est donc plus compté, pour rester cohérent
   // avec le ciblage réel des envois (mailRecipients/smsRecipients
   // ci-dessous, qui appliquent déjà ce même filtre).
-  const totalAdherents = (db.prepare("SELECT COUNT(*) AS c FROM adherents WHERE spelc = ?").get(spelc) as { c: number }).c;
+  const totalAdherents =
+    req.query.categorie === "adherent" || req.query.categorie === "sympathisant"
+      ? (
+          db.prepare("SELECT COUNT(*) AS c FROM adherents WHERE spelc = ? AND categorie = ?").get(spelc, req.query.categorie) as {
+            c: number;
+          }
+        ).c
+      : (db.prepare("SELECT COUNT(*) AS c FROM adherents WHERE spelc = ?").get(spelc) as { c: number }).c;
   const restantARelancer = adherents.length === 0 ? totalAdherents : adherents.filter(needsRelance).length;
 
   const mailRecipients = adherents
@@ -774,7 +803,7 @@ router.get("/campaigns/preview", requireRole("admin_spelc"), (req, res) => {
  */
 router.get("/campaigns/recipients", requireRole("admin_spelc"), (req, res) => {
   const spelc = req.user!.spelc!;
-  const recipients = matchedAdherents(spelc)
+  const recipients = filterByCategorie(matchedAdherents(spelc), req.query.categorie)
     .filter(needsRelance)
     .map((r) => ({
       nom: r.nom,
@@ -785,6 +814,7 @@ router.get("/campaigns/recipients", requireRole("admin_spelc"), (req, res) => {
       ccmmepNonVotant: Boolean(r.nationalMatched) && !r.votantNational,
       localNonVotant: Boolean(r.localMatched) && !r.votantLocal,
       degreLocal: r.degreLocal,
+      categorie: r.categorie,
     }));
   res.json({ recipients });
 });
@@ -818,7 +848,7 @@ router.get("/last-imports", requireRole("admin_spelc"), (req, res) => {
 
 router.post("/campaigns/email", requireRole("admin_spelc"), async (req, res) => {
   const spelc = req.user!.spelc!;
-  const { onlyNonVotants = true } = req.body ?? {};
+  const { onlyNonVotants = true, categorie } = req.body ?? {};
   const apiKey = getBrevoApiKey();
   if (!apiKey) {
     res.status(400).json({ error: "Clé API Brevo non configurée (contactez l'administrateur général)." });
@@ -832,7 +862,7 @@ router.post("/campaigns/email", requireRole("admin_spelc"), async (req, res) => 
     return;
   }
 
-  let recipients = matchedAdherents(spelc).filter((r) => r.mail);
+  let recipients = filterByCategorie(matchedAdherents(spelc), categorie).filter((r) => r.mail);
   if (onlyNonVotants) recipients = recipients.filter(needsRelance);
   // Jamais de mail à une adresse désinscrite (voir routes/unsubscribe.ts).
   recipients = recipients.filter((r) => !isOptedOut("mail", r.mail!.trim().toLowerCase()));
@@ -919,7 +949,7 @@ router.post("/campaigns/email", requireRole("admin_spelc"), async (req, res) => 
 
 router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
   const spelc = req.user!.spelc!;
-  const { onlyNonVotants = true } = req.body ?? {};
+  const { onlyNonVotants = true, categorie } = req.body ?? {};
   const readyError = checkSmsProviderReady();
   if (readyError) {
     res.status(400).json({ error: readyError.error });
@@ -940,7 +970,7 @@ router.post("/campaigns/sms", requireRole("admin_spelc"), async (req, res) => {
     return;
   }
 
-  let recipients = matchedAdherents(spelc).filter((r) => r.mobile);
+  let recipients = filterByCategorie(matchedAdherents(spelc), categorie).filter((r) => r.mobile);
   if (onlyNonVotants) recipients = recipients.filter(needsRelance);
   // Jamais de SMS à un mobile désinscrit (voir routes/unsubscribe.ts).
   recipients = recipients.filter((r) => !isOptedOut("sms", normalizeFrenchMobile(r.mobile!)));
