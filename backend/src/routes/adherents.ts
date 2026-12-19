@@ -78,16 +78,16 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
 
     const del = db.prepare("DELETE FROM adherents WHERE spelc = ? AND categorie = ?");
     const insert = db.prepare(
-      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie, responsable)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     let count = 0;
     const tx = db.transaction(() => {
       del.run(spelc, categorie);
       for (const row of rows) {
         // colonnes attendues : nom, prenom, mail, numéro de mobile (ordre positionnel
-        // toléré) puis, en option, nom de naissance — reconnue uniquement par son
-        // en-tête, jamais par position (voir plus bas).
+        // toléré) puis, en option, nom de naissance et responsable — reconnues
+        // uniquement par leur en-tête, jamais par position (voir plus bas).
         const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
           acc[k.toLowerCase().trim()] = row[k];
           return acc;
@@ -98,10 +98,11 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
         const mobile = sanitizeMobile(
           keys["mobile"] ?? keys["numero de mobile"] ?? keys["numéro de mobile"] ?? Object.values(row)[3]
         );
-        // Pas de repli positionnel pour nom_naissance (champ facultatif récent, sans
-        // convention d'ordre établie) : une colonne supplémentaire non reconnue dans
-        // un fichier sans "Nom de naissance" ne doit jamais être prise pour ce champ.
+        // Pas de repli positionnel pour nom_naissance/responsable (champs facultatifs,
+        // sans convention d'ordre établie) : une colonne supplémentaire non reconnue
+        // dans un fichier sans ces en-têtes ne doit jamais être prise pour l'un d'eux.
         const nomNaissance = keys["nom de naissance"] ?? keys["nom_naissance"];
+        const responsable = keys["responsable"] ?? keys["responsable du suivi"];
         if (!nom || !prenom) continue;
         insert.run(
           spelc,
@@ -114,7 +115,8 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
           mail ? String(mail).trim() : null,
           mobile,
           req.user!.id,
-          categorie
+          categorie,
+          responsable ? String(responsable).trim() : null
         );
         count++;
       }
@@ -149,8 +151,8 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
 
     const del = db.prepare("DELETE FROM adherents WHERE spelc = ? AND categorie = ?");
     const insert = db.prepare(
-      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie, responsable)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
     // Regroupées par (spelc, categorie) plutôt que par spelc seul : une
@@ -203,6 +205,7 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
           const mail = keys["mail"] ?? keys["email"];
           const mobile = sanitizeMobile(keys["mobile"] ?? keys["numero de mobile"] ?? keys["numéro de mobile"]);
           const nomNaissance = keys["nom de naissance"] ?? keys["nom_naissance"];
+          const responsable = keys["responsable"] ?? keys["responsable du suivi"];
           // nom/prénom déjà validés dans la boucle de regroupement ci-dessus.
           insert.run(
             spelc,
@@ -215,7 +218,8 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
             mail ? String(mail).trim() : null,
             mobile,
             req.user!.id,
-            categorie
+            categorie,
+            responsable ? String(responsable).trim() : null
           );
           totalAdherents++;
         }
@@ -257,10 +261,12 @@ router.get("/", requireRole("admin_spelc", "admin_general"), (req, res) => {
   const rows =
     categorie === "adherent" || categorie === "sympathisant"
       ? db
-          .prepare("SELECT id, nom, prenom, nom_naissance, mail, mobile, categorie FROM adherents WHERE spelc = ? AND categorie = ? ORDER BY nom")
+          .prepare(
+            "SELECT id, nom, prenom, nom_naissance, mail, mobile, categorie, responsable FROM adherents WHERE spelc = ? AND categorie = ? ORDER BY nom"
+          )
           .all(spelc, categorie)
       : db
-          .prepare("SELECT id, nom, prenom, nom_naissance, mail, mobile, categorie FROM adherents WHERE spelc = ? ORDER BY nom")
+          .prepare("SELECT id, nom, prenom, nom_naissance, mail, mobile, categorie, responsable FROM adherents WHERE spelc = ? ORDER BY nom")
           .all(spelc);
   res.json({ adherents: rows });
 });

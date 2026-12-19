@@ -2,8 +2,21 @@ import { Fragment, useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, qs } from "../lib/api";
 import { CATEGORICAL } from "../lib/colors";
-import type { ScrutinsByEtablissementResult, ScrutinsResult } from "../lib/types";
+import type { ScrutinsByEtablissementResult, ScrutinsResult, ScrutinsRow } from "../lib/types";
 import { Card } from "./Card";
+
+function categorieLabel(categorie: ScrutinsRow["categorie"]): string {
+  switch (categorie) {
+    case "adherent":
+      return "Adhérent";
+    case "sympathisant":
+      return "Sympathisant";
+    case "adherent_sympathisant":
+      return "Adhérent + Sympathisant";
+    default:
+      return "—";
+  }
+}
 
 interface Props {
   scope: "national" | "academique";
@@ -24,7 +37,8 @@ const PAGE_SIZE = 100;
 
 export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, groupByEtablissement }: Props) {
   const [votant, setVotant] = useState<"" | "votant" | "non_votant">("");
-  const [adherent, setAdherent] = useState<"" | "oui" | "non">("");
+  const [adherent, setAdherent] = useState<"" | "oui" | "non" | "sympathisant" | "adherent_sympathisant">("");
+  const [responsable, setResponsable] = useState<string>("");
   const [scrutinType, setScrutinType] = useState<string>("");
   const [etablissement, setEtablissement] = useState<string>("");
   const [search, setSearch] = useState<string>("");
@@ -45,7 +59,7 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
   // Toute modification de filtre revient à la première page.
   useEffect(() => {
     setPage(0);
-  }, [scope, academie, spelc, votant, adherent, scrutinType, etablissement, debouncedSearch]);
+  }, [scope, academie, spelc, votant, adherent, responsable, scrutinType, etablissement, debouncedSearch]);
 
   useEffect(() => {
     setLoading(true);
@@ -58,6 +72,7 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
             spelc,
             votant: votant || undefined,
             adherent: allowAdherentFilter ? adherent || undefined : undefined,
+            responsable: allowAdherentFilter ? responsable || undefined : undefined,
             scrutinType: scrutinType || undefined,
             affectation: etablissement || undefined,
             search: debouncedSearch || undefined,
@@ -90,6 +105,7 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
     spelc,
     votant,
     adherent,
+    responsable,
     scrutinType,
     etablissement,
     debouncedSearch,
@@ -116,6 +132,7 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
           spelc,
           votant: votant || undefined,
           adherent: allowAdherentFilter ? adherent || undefined : undefined,
+          responsable: allowAdherentFilter ? responsable || undefined : undefined,
           scrutinType: scrutinType || undefined,
           affectation: etablissement || undefined,
           search: debouncedSearch || undefined,
@@ -192,7 +209,26 @@ export function ScrutinsTab({ scope, academie, spelc, allowAdherentFilter, group
             >
               <option value="">Tous</option>
               <option value="oui">Adhérents</option>
+              <option value="sympathisant">Sympathisants</option>
+              <option value="adherent_sympathisant">Adhérents-sympathisants</option>
               <option value="non">Non adhérents</option>
+            </select>
+          </div>
+        )}
+        {allowAdherentFilter && (groupedData?.responsableOptions.length ?? 0) > 0 && (
+          <div>
+            <label className="block text-xs font-medium text-slate-500">Responsable du suivi</label>
+            <select
+              className="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+              value={responsable}
+              onChange={(e) => setResponsable(e.target.value)}
+            >
+              <option value="">Tous</option>
+              {groupedData?.responsableOptions.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
             </select>
           </div>
         )}
@@ -306,7 +342,7 @@ function ScrutinsByEtablissementTable({
   }
 
   const groups = data?.etablissements ?? [];
-  const columnCount = allowAdherentFilter ? 5 : 4;
+  const columnCount = allowAdherentFilter ? 6 : 4;
   const allOpen = groups.length > 0 && groups.every((g) => open.has(g.etablissement));
 
   function toggleAll() {
@@ -334,7 +370,8 @@ function ScrutinsByEtablissementTable({
               <th className="py-2 pr-4">Établissement / Électeur</th>
               <th className="px-4 py-2">Scrutin</th>
               <th className="px-4 py-2">Statut</th>
-              {allowAdherentFilter && <th className="px-4 py-2">Adhérent</th>}
+              {allowAdherentFilter && <th className="px-4 py-2">Catégorie</th>}
+              {allowAdherentFilter && <th className="px-4 py-2">Responsable</th>}
               <th className="px-4 py-2">Émargement</th>
             </tr>
           </thead>
@@ -364,12 +401,17 @@ function ScrutinsByEtablissementTable({
                       </td>
                       {allowAdherentFilter && (
                         <td className="px-4 py-1.5">
-                          {r.isAdherent ? (
-                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700">Adhérent</span>
+                          {r.categorie ? (
+                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700">
+                              {categorieLabel(r.categorie)}
+                            </span>
                           ) : (
                             <span className="text-xs text-slate-400">—</span>
                           )}
                         </td>
+                      )}
+                      {allowAdherentFilter && (
+                        <td className="px-4 py-1.5 text-slate-500">{r.responsable ?? "—"}</td>
                       )}
                       <td className="px-4 py-1.5 text-slate-500">
                         {r.dateEmargement ? new Date(r.dateEmargement).toLocaleString("fr-FR") : "—"}

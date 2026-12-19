@@ -68,8 +68,15 @@ export interface ScrutinsRow {
   spelc: string | null;
   academie: string | null;
   degre: string | null;
-  /** Présent uniquement quand la requête est filtrée sur un Spelc précis. */
+  /** Vue plate (scrutinsTab, admin général/académique) : présent uniquement
+   * quand la requête est filtrée sur un Spelc précis. */
   isAdherent?: number;
+  /** Vue par établissement (scrutinsByEtablissement, admin Spelc) : null si
+   * aucune correspondance adhérents/sympathisants. */
+  categorie?: "adherent" | "sympathisant" | "adherent_sympathisant" | null;
+  /** Vue par établissement uniquement — responsable local assigné à
+   * l'adhérent correspondant, s'il y en a un (voir adherents.responsable). */
+  responsable?: string | null;
 }
 
 export interface ScrutinsResult {
@@ -89,6 +96,7 @@ export interface ScrutinsByEtablissementResult {
   groups: { scrutinType: string; total: number; votants: number }[];
   etablissementOptions: string[];
   scrutinTypeOptions: string[];
+  responsableOptions: string[];
   etablissements: ScrutinsByEtablissementGroup[];
   totalRows: number;
 }

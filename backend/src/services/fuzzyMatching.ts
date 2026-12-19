@@ -233,48 +233,93 @@ export function buildAdherentIdentitySets(): Map<string, Set<string>> {
 export interface AdherentContact {
   mail: string | null;
   mobile: string | null;
+  /** Responsable local assigné à cet adhérent à l'import (voir
+   * adherents.responsable) — permet de découper le suivi/les relances par
+   * responsable dans les grandes académies (onglet Scrutins). */
+  responsable: string | null;
+  /** Catégorie(s) d'adhérent ayant produit la correspondance (un adhérent
+   * ET un sympathisant partageant la même identité, cas rare, apparaissent
+   * tous les deux ici) — voir adherents.categorie. */
+  categories: Set<"adherent" | "sympathisant">;
+}
+
+interface AdherentContactSource {
+  mail: string | null;
+  mobile: string | null;
+  responsable: string | null;
+  categorie: "adherent" | "sympathisant";
 }
 
 /**
  * Équivalent de buildAdherentIdentitySets(), pour un seul Spelc et en
- * conservant le mail/mobile de l'adhérent associé à chaque identité —
- * remplace les six sous-requêtes corrélées par ligne (adherentExistsClause
- * + adherentContactSelectFragment) par un calcul unique en mémoire pour
- * scrutinsByEtablissement (voir ce commentaire plus haut). identityKeys()
- * couvre les quatre combinaisons nom/nom de naissance de part et d'autre
- * (symétrique, comme nomMatchClause), donc le même jeu de clés peut servir
- * aussi bien à construire cette map (côté adhérent) qu'à l'interroger
- * (côté électeur, voir adherentContactFor) : un électeur et un adhérent
- * partagent une clé dès que l'une des quatre combinaisons coïncide.
+ * conservant le mail/mobile/responsable/catégorie de l'adhérent associé à
+ * chaque identité — remplace les six sous-requêtes corrélées par ligne
+ * (adherentExistsClause + adherentContactSelectFragment) par un calcul
+ * unique en mémoire pour scrutinsByEtablissement (voir ce commentaire plus
+ * haut). identityKeys() couvre les quatre combinaisons nom/nom de naissance
+ * de part et d'autre (symétrique, comme nomMatchClause), donc le même jeu
+ * de clés peut servir aussi bien à construire cette map (côté adhérent)
+ * qu'à l'interroger (côté électeur, voir adherentContactFor) : un électeur
+ * et un adhérent partagent une clé dès que l'une des quatre combinaisons
+ * coïncide.
  */
 export function buildAdherentContactMap(spelc: string): Map<string, AdherentContact> {
   const map = new Map<string, AdherentContact>();
-  const add = (nomNorm: string, nomNaissanceNorm: string | null, prenomNorm: string, contact: AdherentContact) => {
+  const add = (nomNorm: string, nomNaissanceNorm: string | null, prenomNorm: string, source: AdherentContactSource) => {
     for (const key of identityKeys(nomNorm, nomNaissanceNorm, prenomNorm)) {
-      if (!map.has(key)) map.set(key, contact);
+      const existing = map.get(key);
+      if (existing) {
+        // Le mail/mobile/responsable du PREMIER match restent (même priorité
+        // qu'avant cette extension : adhérents directs d'abord, rapprochements
+        // approximatifs ensuite) — seule la catégorie s'accumule, pour
+        // reconnaître une identité présente à la fois côté adhérents ET
+        // sympathisants (cas rare).
+        existing.categories.add(source.categorie);
+      } else {
+        map.set(key, { mail: source.mail, mobile: source.mobile, responsable: source.responsable, categories: new Set([source.categorie]) });
+      }
     }
   };
 
   const adherentRows = db
-    .prepare("SELECT nom_norm, prenom_norm, nom_naissance_norm, mail, mobile FROM adherents WHERE spelc = ?")
+    .prepare("SELECT nom_norm, prenom_norm, nom_naissance_norm, mail, mobile, responsable, categorie FROM adherents WHERE spelc = ?")
     .all(spelc) as {
     nom_norm: string;
     prenom_norm: string;
     nom_naissance_norm: string | null;
     mail: string | null;
     mobile: string | null;
+    responsable: string | null;
+    categorie: "adherent" | "sympathisant";
   }[];
-  for (const r of adherentRows) add(r.nom_norm, r.nom_naissance_norm, r.prenom_norm, { mail: r.mail, mobile: r.mobile });
+  for (const r of adherentRows) {
+    add(r.nom_norm, r.nom_naissance_norm, r.prenom_norm, {
+      mail: r.mail,
+      mobile: r.mobile,
+      responsable: r.responsable,
+      categorie: r.categorie,
+    });
+  }
 
   const fuzzyRows = db
     .prepare(
-      `SELECT fm.candidate_nom_norm AS nomNorm, fm.candidate_prenom_norm AS prenomNorm, ad.mail AS mail, ad.mobile AS mobile
+      `SELECT fm.candidate_nom_norm AS nomNorm, fm.candidate_prenom_norm AS prenomNorm,
+              ad.mail AS mail, ad.mobile AS mobile, ad.responsable AS responsable, ad.categorie AS categorie
        FROM adherent_fuzzy_matches fm
        INNER JOIN adherents ad ON ad.spelc = fm.spelc AND ad.nom_norm = fm.adherent_nom_norm AND ad.prenom_norm = fm.adherent_prenom_norm
        WHERE fm.status = 'valide' AND fm.spelc = ?`
     )
-    .all(spelc) as { nomNorm: string; prenomNorm: string; mail: string | null; mobile: string | null }[];
-  for (const r of fuzzyRows) add(r.nomNorm, null, r.prenomNorm, { mail: r.mail, mobile: r.mobile });
+    .all(spelc) as {
+    nomNorm: string;
+    prenomNorm: string;
+    mail: string | null;
+    mobile: string | null;
+    responsable: string | null;
+    categorie: "adherent" | "sympathisant";
+  }[];
+  for (const r of fuzzyRows) {
+    add(r.nomNorm, null, r.prenomNorm, { mail: r.mail, mobile: r.mobile, responsable: r.responsable, categorie: r.categorie });
+  }
 
   return map;
 }

@@ -463,11 +463,23 @@ export function courbeCumulativeAdherents(filter: ScopeFilter): CourbePoint[] {
 export interface ScrutinsFilter extends ScopeFilter {
   scrutinType?: string | null;
   votant?: "votant" | "non_votant" | null;
-  adherent?: "oui" | "non" | null;
+  /**
+   * "oui"/"non" : comportement historique (adhérent au sens large,
+   * catégorie comprise, vs aucune correspondance adhérents/sympathisants).
+   * "sympathisant" / "adherent_sympathisant" : options ajoutées le
+   * 2026-12-19 pour distinguer les deux listes (voir adherents.categorie) —
+   * "adherent_sympathisant" = correspond à l'une OU l'autre (équivalent de
+   * l'ancien "oui", avant l'introduction de la catégorie).
+   */
+  adherent?: "oui" | "non" | "sympathisant" | "adherent_sympathisant" | null;
   /** Nom de l'établissement (valeur de "affectation"), filtre exact. */
   affectation?: string | null;
   /** Recherche texte libre sur nom/prénom (sous-chaîne, insensible à la casse et aux accents). */
   search?: string | null;
+  /** Responsable local assigné à l'adhérent à l'import (voir
+   * adherents.responsable), filtre exact — n'a de sens qu'avec un Spelc
+   * précis, comme le filtre "adherent" (voir showAdherentStatus). */
+  responsable?: string | null;
 }
 
 export interface ScrutinsResult {
@@ -595,6 +607,10 @@ export interface ScrutinsByEtablissementResult {
   etablissementOptions: string[];
   /** Même principe pour le type de scrutin, hors le filtre type de scrutin lui-même. */
   scrutinTypeOptions: string[];
+  /** Responsables locaux disponibles sous les mêmes filtres, hors le filtre
+   * responsable lui-même — vide si aucun Spelc précis (showAdherentStatus
+   * false) ou si aucun adhérent n'a de responsable renseigné. */
+  responsableOptions: string[];
   etablissements: ScrutinsByEtablissementGroup[];
   totalRows: number;
 }
@@ -625,10 +641,38 @@ interface EtablissementRawRow {
  * adhérent, filtre "adherent", regroupement par établissement et calcul des
  * totaux par scrutin sont tous faits en mémoire une fois les lignes chargées.
  */
+/** Catégorie "affichable" d'un électeur d'après les catégories d'adhérent
+ * ayant produit sa correspondance (voir AdherentContact.categories) — null
+ * si aucune correspondance. "adherent_sympathisant" couvre le cas rare
+ * d'une identité présente dans les deux listes. */
+function categorieFor(categories: Set<"adherent" | "sympathisant"> | undefined): AdherentStatusCategorie {
+  if (!categories || categories.size === 0) return null;
+  if (categories.has("adherent") && categories.has("sympathisant")) return "adherent_sympathisant";
+  return categories.has("adherent") ? "adherent" : "sympathisant";
+}
+
+/** Le filtre "adherent" de l'onglet Scrutins (admin Spelc) face à la
+ * catégorie affichable calculée par categorieFor() ci-dessus — voir
+ * ScrutinsFilter.adherent pour la sémantique de chaque valeur. */
+function matchesAdherentFilter(categorie: AdherentStatusCategorie, wanted: NonNullable<ScrutinsFilter["adherent"]>): boolean {
+  switch (wanted) {
+    case "non":
+      return categorie === null;
+    case "adherent_sympathisant":
+      return categorie !== null;
+    case "oui":
+      return categorie === "adherent" || categorie === "adherent_sympathisant";
+    case "sympathisant":
+      return categorie === "sympathisant" || categorie === "adherent_sympathisant";
+  }
+}
+
+type AdherentStatusCategorie = "adherent" | "sympathisant" | "adherent_sympathisant" | null;
+
 export function scrutinsByEtablissement(filter: ScrutinsFilter): ScrutinsByEtablissementResult {
   const ids = currentImportIdsForFilter(filter);
   if (ids.length === 0) {
-    return { groups: [], etablissementOptions: [], scrutinTypeOptions: [], etablissements: [], totalRows: 0 };
+    return { groups: [], etablissementOptions: [], scrutinTypeOptions: [], responsableOptions: [], etablissements: [], totalRows: 0 };
   }
 
   // SANS le type de scrutin ni l'établissement (voir plus bas) : les options
@@ -664,39 +708,62 @@ export function scrutinsByEtablissement(filter: ScrutinsFilter): ScrutinsByEtabl
     )
     .all(...coreParams) as EtablissementRawRow[];
 
-  // isAdherent en nombre (0/1), pas en booléen : même type que l'ancien
-  // "CASE WHEN ... THEN 1 ELSE 0 END" SQL, attendu tel quel par l'export
-  // Excel (lib/scrutinsExport.ts) et l'affichage (ScrutinsTab.tsx).
-  const rows: (Record<string, unknown> & { nom: string; prenom: string; affectation: string; scrutinType: string | null })[] =
-    rawRows.map((r) => {
-      const { nomNorm, prenomNorm, nomNaissanceNorm, ...rest } = r;
-      if (!contactMap) return rest;
-      const contact = adherentContactFor(contactMap, nomNorm, prenomNorm, nomNaissanceNorm);
-      return { ...rest, isAdherent: contact ? 1 : 0, adherentMail: contact?.mail ?? null, adherentMobile: contact?.mobile ?? null };
-    });
+  // categorie/responsable en champs plats (jamais le Set interne de
+  // AdherentContact) : attendus tels quels par l'export Excel
+  // (lib/scrutinsExport.ts) et l'affichage (ScrutinsTab.tsx).
+  const rows: (Record<string, unknown> & {
+    nom: string;
+    prenom: string;
+    affectation: string;
+    scrutinType: string | null;
+    categorie: AdherentStatusCategorie;
+    responsable: string | null;
+  })[] = rawRows.map((r) => {
+    const { nomNorm, prenomNorm, nomNaissanceNorm, ...rest } = r;
+    if (!contactMap) return { ...rest, categorie: null, responsable: null };
+    const contact = adherentContactFor(contactMap, nomNorm, prenomNorm, nomNaissanceNorm);
+    return {
+      ...rest,
+      categorie: categorieFor(contact?.categories),
+      responsable: contact?.responsable ?? null,
+      adherentMail: contact?.mail ?? null,
+      adherentMobile: contact?.mobile ?? null,
+    };
+  });
 
   const adherentFiltered =
-    showAdherentStatus && filter.adherent
-      ? rows.filter((r) => (filter.adherent === "oui" ? r.isAdherent === 1 : r.isAdherent === 0))
-      : rows;
+    showAdherentStatus && filter.adherent ? rows.filter((r) => matchesAdherentFilter(r.categorie, filter.adherent!)) : rows;
 
-  // Chaque sélecteur respecte l'AUTRE filtre mais pas le sien : le type de
-  // scrutin disponible tient compte de l'établissement choisi (et
-  // inversement), sans quoi sélectionner l'un ferait disparaître les autres
-  // options de lui-même.
+  // Chaque sélecteur respecte les AUTRES filtres mais pas le sien : le type
+  // de scrutin disponible tient compte de l'établissement et du responsable
+  // choisis (et inversement pour chacun), sans quoi sélectionner l'un ferait
+  // disparaître les autres options de lui-même.
   const matchingScrutinType = (r: (typeof adherentFiltered)[number]) =>
     !filter.scrutinType || (r.scrutinType ?? "Non défini") === filter.scrutinType;
   const matchingAffectation = (r: (typeof adherentFiltered)[number]) =>
     !filter.affectation || r.affectation === filter.affectation;
+  const matchingResponsable = (r: (typeof adherentFiltered)[number]) =>
+    !filter.responsable || r.responsable === filter.responsable;
 
   const etablissementOptions = [
-    ...new Set(adherentFiltered.filter(matchingScrutinType).map((r) => r.affectation)),
+    ...new Set(adherentFiltered.filter(matchingScrutinType).filter(matchingResponsable).map((r) => r.affectation)),
   ].sort((a, b) => a.localeCompare(b, "fr"));
   const scrutinTypeOptions = [
-    ...new Set(adherentFiltered.filter(matchingAffectation).map((r) => r.scrutinType ?? "Non défini")),
+    ...new Set(adherentFiltered.filter(matchingAffectation).filter(matchingResponsable).map((r) => r.scrutinType ?? "Non défini")),
   ].sort((a, b) => a.localeCompare(b, "fr"));
+  const responsableOptions = showAdherentStatus
+    ? [
+        ...new Set(
+          adherentFiltered
+            .filter(matchingScrutinType)
+            .filter(matchingAffectation)
+            .map((r) => r.responsable)
+            .filter((r): r is string => Boolean(r))
+        ),
+      ].sort((a, b) => a.localeCompare(b, "fr"))
+    : [];
 
-  const finalRows = adherentFiltered.filter((r) => matchingScrutinType(r) && matchingAffectation(r));
+  const finalRows = adherentFiltered.filter((r) => matchingScrutinType(r) && matchingAffectation(r) && matchingResponsable(r));
 
   const groupsMap = new Map<string, { total: number; votants: number }>();
   for (const r of finalRows) {
@@ -727,7 +794,7 @@ export function scrutinsByEtablissement(filter: ScrutinsFilter): ScrutinsByEtabl
       }),
     }));
 
-  return { groups, etablissementOptions, scrutinTypeOptions, etablissements, totalRows: finalRows.length };
+  return { groups, etablissementOptions, scrutinTypeOptions, responsableOptions, etablissements, totalRows: finalRows.length };
 }
 
 export interface EtablissementRow {

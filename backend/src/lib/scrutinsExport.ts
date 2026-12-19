@@ -1,6 +1,19 @@
 import ExcelJS from "exceljs";
 import type { AcademieNode, EtablissementRow, ScrutinsByEtablissementResult } from "../services/stats.js";
 
+function categorieLabel(categorie: "adherent" | "sympathisant" | "adherent_sympathisant" | null | undefined): string {
+  switch (categorie) {
+    case "adherent":
+      return "Adhérent";
+    case "sympathisant":
+      return "Sympathisant";
+    case "adherent_sympathisant":
+      return "Adhérent + Sympathisant";
+    default:
+      return "Non adhérent";
+  }
+}
+
 /**
  * Construit le classeur Excel du détail par établissement (bouton "Export
  * Excel" à côté des filtres de l'onglet Scrutins) : une ligne d'en-tête par
@@ -25,7 +38,7 @@ export function buildScrutinsByEtablissementWorkbook(
     "Prénom",
     "Scrutin",
     "Statut",
-    ...(showAdherentColumn ? ["Adhérent", "Mail (adhérent)", "Mobile (adhérent)"] : []),
+    ...(showAdherentColumn ? ["Catégorie", "Responsable du suivi", "Mail (adhérent)", "Mobile (adhérent)"] : []),
     "Émargement",
   ];
   const headerRow = sheet.addRow(headers);
@@ -40,7 +53,7 @@ export function buildScrutinsByEtablissementWorkbook(
     { width: 18 },
     { width: 16 },
     { width: 14 },
-    ...(showAdherentColumn ? [{ width: 12 }, { width: 28 }, { width: 16 }] : []),
+    ...(showAdherentColumn ? [{ width: 22 }, { width: 22 }, { width: 28 }, { width: 16 }] : []),
     { width: 20 },
   ];
 
@@ -56,7 +69,8 @@ export function buildScrutinsByEtablissementWorkbook(
         scrutinType: string | null;
         votant: number;
         dateEmargement: string | null;
-        isAdherent?: number;
+        categorie?: "adherent" | "sympathisant" | "adherent_sympathisant" | null;
+        responsable?: string | null;
         adherentMail?: string | null;
         adherentMobile?: string | null;
       };
@@ -67,7 +81,7 @@ export function buildScrutinsByEtablissementWorkbook(
         row.scrutinType ?? "Non défini",
         row.votant ? "Votant" : "Non votant",
         ...(showAdherentColumn
-          ? [row.isAdherent ? "Adhérent" : "Non adhérent", row.adherentMail ?? "", row.adherentMobile ?? ""]
+          ? [categorieLabel(row.categorie), row.responsable ?? "", row.adherentMail ?? "", row.adherentMobile ?? ""]
           : []),
         row.dateEmargement ? new Date(row.dateEmargement).toLocaleString("fr-FR") : "",
       ];

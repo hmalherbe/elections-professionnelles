@@ -380,6 +380,12 @@ export function migrate(): void {
   // filtrée par catégorie : elle continue de représenter tous les contacts
   // déposés par le Spelc, sympathisants compris, comme avant cette colonne).
   addColumnIfMissing("adherents", "categorie", "TEXT NOT NULL DEFAULT 'adherent'");
+  // Responsable local du suivi de cet adhérent (texte libre, saisi à
+  // l'import) — demande du 2026-12-19, pour découper le suivi/les relances
+  // par responsable dans les grandes académies (onglet Scrutins, filtre
+  // "Responsable du suivi"). Facultatif, jamais imposé par un import qui
+  // n'a pas cette colonne.
+  addColumnIfMissing("adherents", "responsable", "TEXT");
   // Symétrique côté émargements : certains fichiers électeurs distinguent un
   // nom d'usage (colonne "nom" existante) d'un nom de naissance — ex. nom
   // marital différent — nécessaire pour le rapprochement si l'adhérent est

@@ -148,6 +148,7 @@ interface Adherent {
   mail: string | null;
   mobile: string | null;
   categorie: AdherentCategorie;
+  responsable: string | null;
 }
 
 interface FuzzyMatch {
@@ -194,15 +195,15 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FileUploadCard
           title="Import des adhérents"
-          subtitle="Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace entièrement la liste « adhérents » précédente pour ce Spelc (sans toucher aux sympathisants). Le nom de naissance est facultatif : il sert uniquement au rapprochement approximatif si le nom actuel ne suffit pas à retrouver la personne dans les émargements (ex. nom d'épouse)."
-          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance"]}
+          subtitle="Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace entièrement la liste « adhérents » précédente pour ce Spelc (sans toucher aux sympathisants). Le nom de naissance est facultatif : il sert uniquement au rapprochement approximatif si le nom actuel ne suffit pas à retrouver la personne dans les émargements (ex. nom d'épouse). La colonne « Responsable » est facultative : elle permet d'attribuer un responsable local du suivi, utilisable comme filtre dans l'onglet Scrutins."
+          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance", "Responsable"]}
           accept=".csv,.xlsx"
           onUpload={(file) => upload(file, "adherent")}
         />
         <FileUploadCard
           title="Import des sympathisants"
           subtitle="Même format que l'import des adhérents. Liste distincte : remplace uniquement la liste « sympathisants » précédente pour ce Spelc, sans toucher aux adhérents. Permet de cibler les relances séparément (onglet Relances adhérents)."
-          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance"]}
+          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance", "Responsable"]}
           accept=".csv,.xlsx"
           onUpload={(file) => upload(file, "sympathisant")}
         />
@@ -232,6 +233,7 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
                 <th className="px-4 py-2">Mail</th>
                 <th className="px-4 py-2">Mobile</th>
                 <th className="px-4 py-2">Catégorie</th>
+                <th className="px-4 py-2">Responsable</th>
               </tr>
             </thead>
             <tbody>
@@ -251,6 +253,7 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
                       {CATEGORIE_LABELS[a.categorie]}
                     </span>
                   </td>
+                  <td className="px-4 py-1.5 text-slate-500">{a.responsable ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
