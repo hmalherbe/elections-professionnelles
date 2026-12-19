@@ -267,6 +267,9 @@ export interface Recipient {
    * cibler une campagne de relance sur l'une des deux listes, ou les deux
    * (voir filterByCategorie ci-dessous). */
   categorie: "adherent" | "sympathisant";
+  /** Responsable local assigné à l'import (voir adherents.responsable) —
+   * permet de filtrer la carte "Adhérents à relancer" par responsable. */
+  responsable: string | null;
 }
 
 /** "all"/undefined = pas de filtre (comportement historique, les deux
@@ -398,7 +401,7 @@ export function matchedAdherentsAsOf(spelc: string, cutoffIso: string): Recipien
 function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], nationalImportIds: number[]): Recipient[] {
   const adherentRows = db
     .prepare(
-      "SELECT id, nom, prenom, mail, mobile, nom_norm, prenom_norm, nom_naissance_norm, categorie FROM adherents WHERE spelc = ?"
+      "SELECT id, nom, prenom, mail, mobile, nom_norm, prenom_norm, nom_naissance_norm, categorie, responsable FROM adherents WHERE spelc = ?"
     )
     .all(spelc) as {
     id: number;
@@ -410,6 +413,7 @@ function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], n
     prenom_norm: string;
     nom_naissance_norm: string | null;
     categorie: "adherent" | "sympathisant";
+    responsable: string | null;
   }[];
   if (adherentRows.length === 0) return [];
 
@@ -464,6 +468,7 @@ function matchedAdherentsForImportIds(spelc: string, localImportIds: number[], n
       localMatched: local ? 1 : 0,
       nationalMatched: national ? 1 : 0,
       categorie: a.categorie,
+      responsable: a.responsable,
     };
   });
 }
@@ -815,6 +820,7 @@ router.get("/campaigns/recipients", requireRole("admin_spelc"), (req, res) => {
       localNonVotant: Boolean(r.localMatched) && !r.votantLocal,
       degreLocal: r.degreLocal,
       categorie: r.categorie,
+      responsable: r.responsable,
     }));
   res.json({ recipients });
 });

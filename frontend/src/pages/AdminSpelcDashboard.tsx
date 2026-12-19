@@ -1640,6 +1640,7 @@ interface RelanceRecipient {
   ccmmepNonVotant: boolean;
   localNonVotant: boolean;
   degreLocal: "1D" | "2D" | null;
+  responsable: string | null;
 }
 
 type RelanceSortKey = "nom" | "etablissement";
@@ -1659,6 +1660,7 @@ const SCRUTIN_FILTER_LABELS: Record<ScrutinFilter, string> = {
 function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie: "all" | "adherent" | "sympathisant" }) {
   const [recipients, setRecipients] = useState<RelanceRecipient[]>([]);
   const [search, setSearch] = useState("");
+  const [responsableFiltre, setResponsableFiltre] = useState("");
   const [scrutinFilters, setScrutinFilters] = useState<Set<ScrutinFilter>>(new Set(["ccmmep", "1D", "2D"]));
   const [sortKey, setSortKey] = useState<RelanceSortKey>("nom");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -1698,9 +1700,14 @@ function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie
     }
   }
 
+  const responsableOptions = [
+    ...new Set(recipients.map((r) => r.responsable).filter((r): r is string => Boolean(r))),
+  ].sort((a, b) => a.localeCompare(b, "fr"));
+
   const searchLower = search.trim().toLowerCase();
   const filtered = recipients
     .filter(matchesScrutinFilters)
+    .filter((r) => !responsableFiltre || r.responsable === responsableFiltre)
     .filter((r) => !searchLower || `${r.nom} ${r.prenom}`.toLowerCase().includes(searchLower))
     .sort((a, b) => {
       const dir = sortDir === "asc" ? 1 : -1;
@@ -1715,8 +1722,8 @@ function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie
       await api.download("/stats/table-export", filename, {
         filename,
         sheetName: "Adhérents à relancer",
-        headers: ["Nom", "Prénom", "Établissement", "Email", "Mobile"],
-        rows: filtered.map((r) => [r.nom, r.prenom, r.etablissement ?? "", r.mail ?? "", r.mobile ?? ""]),
+        headers: ["Nom", "Prénom", "Établissement", "Email", "Mobile", "Responsable"],
+        rows: filtered.map((r) => [r.nom, r.prenom, r.etablissement ?? "", r.mail ?? "", r.mobile ?? "", r.responsable ?? ""]),
       });
     } finally {
       setExporting(false);
@@ -1758,6 +1765,20 @@ function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie
             </button>
           ))}
         </div>
+        {responsableOptions.length > 0 && (
+          <select
+            className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            value={responsableFiltre}
+            onChange={(e) => setResponsableFiltre(e.target.value)}
+          >
+            <option value="">Tous les responsables</option>
+            {responsableOptions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           disabled={exporting || filtered.length === 0}
@@ -1776,6 +1797,7 @@ function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie
               <SortableHeader k="etablissement" label="Établissement" />
               <th className="px-4 py-2">Email</th>
               <th className="px-4 py-2">Mobile</th>
+              <th className="px-4 py-2">Responsable</th>
             </tr>
           </thead>
           <tbody>
@@ -1786,6 +1808,7 @@ function AdherentsARelancerCard({ spelc, categorie }: { spelc: string; categorie
                 <td className="px-4 py-1.5 text-slate-500">{r.etablissement ?? "—"}</td>
                 <td className="px-4 py-1.5 text-slate-500">{r.mail ?? "—"}</td>
                 <td className="px-4 py-1.5 text-slate-500">{r.mobile ?? "—"}</td>
+                <td className="px-4 py-1.5 text-slate-500">{r.responsable ?? "—"}</td>
               </tr>
             ))}
           </tbody>
