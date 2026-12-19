@@ -484,37 +484,48 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
             {s}
           </button>
         ))}
-        {!isAdminGeneral && (
-          <>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".csv,.xlsx"
-              disabled={importing}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleQuickImport(file);
-              }}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={importing}
-              onClick={() => importInputRef.current?.click()}
-              className="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
-            >
-              {importing ? "Import…" : "Importer candidats Candelec"}
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          disabled={exporting || rows.length === 0}
-          onClick={exportList}
-          className={`rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60 ${isAdminGeneral ? "ml-auto" : ""}`}
-        >
-          {exporting ? "Export…" : "Exporter (Candelec)"}
-        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {!isAdminGeneral && (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".csv,.xlsx"
+                disabled={importing}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleQuickImport(file);
+                }}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => importInputRef.current?.click()}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+              >
+                {importing ? "Import…" : "Importer candidats Candelec"}
+              </button>
+              <span className="text-xs text-slate-500">
+                Colonnes attendues :{" "}
+                {["Rang", "Civilité", "Nom", "Prénom", "Corps"].map((col, i) => (
+                  <span key={col}>
+                    {i > 0 && <span className="text-slate-300"> · </span>}
+                    <code className="rounded bg-slate-100 px-1 py-0.5 text-slate-700">{col}</code>
+                  </span>
+                ))}
+              </span>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={exporting || rows.length === 0}
+            onClick={exportList}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+          >
+            {exporting ? "Export…" : "Exporter (Candelec)"}
+          </button>
+        </div>
       </div>
       {importStatus && (
         <p className={`whitespace-pre-line text-xs ${importStatus.type === "ok" ? "text-emerald-600" : "text-red-600"}`}>
