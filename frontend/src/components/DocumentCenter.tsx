@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Card } from "./Card";
-import { FileUploadCard } from "./FileUploadCard";
 import { api, qs } from "../lib/api";
 import { parseSqliteUtc } from "../lib/date";
 import { useAuth } from "../lib/auth";
@@ -506,6 +505,7 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
                 type="button"
                 disabled={importing}
                 onClick={() => importInputRef.current?.click()}
+                title={`Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace ENTIÈREMENT la liste de candidats "${scrutin}" déjà saisie pour ce Spelc (les autres scrutins ne sont pas touchés).`}
                 className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
               >
                 {importing ? "Import…" : "Importer candidats Candelec"}
@@ -589,16 +589,6 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
           </form>
           {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
         </Card>
-      )}
-
-      {!isAdminGeneral && (
-        <FileUploadCard
-          title={`Import de la liste — ${scrutin}`}
-          subtitle={`Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace ENTIÈREMENT la liste de candidats "${scrutin}" déjà saisie pour ce Spelc (les autres scrutins ne sont pas touchés).`}
-          expectedColumns={["Rang", "Civilité", "Nom", "Prénom", "Corps"]}
-          accept=".csv,.xlsx"
-          onUpload={importList}
-        />
       )}
 
       <Card title={`Candidats — ${scrutin}`}>
