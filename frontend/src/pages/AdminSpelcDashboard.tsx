@@ -59,12 +59,12 @@ export function AdminSpelcDashboard() {
             </button>
           ))}
         </div>
-        {(tab === "Vue Spelc" || tab === "Scrutins" || tab === "Participation par établissement") && (
+        {(tab === "Scrutins" || tab === "Participation par établissement") && (
           <ScopeToggle scope={scope} onChange={setScope} />
         )}
       </div>
 
-      {tab === "Vue Spelc" && <VueSpelc spelc={spelc} scope={scope} />}
+      {tab === "Vue Spelc" && <VueSpelc spelc={spelc} />}
       {tab === "Résultats 2022" && <Ccm2022ResultsTab mode="spelc" value={spelc} />}
       {tab === "Résultats CCM 2026" && <Ccm2026ResultsTab mode="spelc" value={spelc} />}
       {tab === "Scrutins" && (
@@ -79,59 +79,84 @@ export function AdminSpelcDashboard() {
   );
 }
 
-function VueSpelc({ spelc, scope }: { spelc: string; scope: "national" | "academique" }) {
-  const [camembert, setCamembert] = useState({ votants: 0, nonVotants: 0, academie: null as string | null });
-  const [camembertAdherents, setCamembertAdherents] = useState({ votants: 0, nonVotants: 0 });
-  const [courbe, setCourbe] = useState<CourbePoint[]>([]);
-  const [courbeAdherents, setCourbeAdherents] = useState<CourbePoint[]>([]);
-  const [degre, setDegre] = useState<"" | "1D" | "2D">("");
+interface ParticipationSection {
+  camembert: { votants: number; nonVotants: number; academie: string | null };
+  camembertAdherents: { votants: number; nonVotants: number };
+  courbe: CourbePoint[];
+  courbeAdherents: CourbePoint[];
+}
+
+const SECTION_VIDE: ParticipationSection = {
+  camembert: { votants: 0, nonVotants: 0, academie: null },
+  camembertAdherents: { votants: 0, nonVotants: 0 },
+  courbe: [],
+  courbeAdherents: [],
+};
+
+/** Les 3 scrutins qu'un Spelc suit localement — affichés côte à côte en
+ * permanence (plus de filtre "Degré"/"CCMMEP vs local" à manipuler pour
+ * passer de l'un à l'autre, demande du 2026-12-19). Le CCMMEP est "national"
+ * au sens scrutin, mais reste filtré sur ce seul Spelc (voir camembert()
+ * côté backend) : c'est donc bien sa participation CCMMEP "locale". */
+const SCRUTINS_LOCAUX: { key: string; label: string; scope: "national" | "academique"; degre: "" | "1D" | "2D" }[] = [
+  { key: "ccmmep", label: "CCMMEP local", scope: "national", degre: "" },
+  { key: "ccmi", label: "CCMI local (1er degré)", scope: "academique", degre: "1D" },
+  { key: "ccma", label: "CCMA local (2nd degré)", scope: "academique", degre: "2D" },
+];
+
+function VueSpelc({ spelc }: { spelc: string }) {
+  const [sections, setSections] = useState<Record<string, ParticipationSection>>({});
 
   useEffect(() => {
-    api
-      .get<{ votants: number; nonVotants: number; academie: string | null }>(`/stats/camembert${qs({ scope, spelc, degre })}`)
-      .then(setCamembert);
-    api
-      .get<{ votants: number; nonVotants: number }>(`/stats/camembert-adherents${qs({ scope, spelc, degre })}`)
-      .then(setCamembertAdherents);
-    api.get<{ points: CourbePoint[] }>(`/stats/courbe${qs({ scope, spelc, degre })}`).then((r) => setCourbe(r.points));
-    api
-      .get<{ points: CourbePoint[] }>(`/stats/courbe-adherents${qs({ scope, spelc, degre })}`)
-      .then((r) => setCourbeAdherents(r.points));
-  }, [scope, spelc, degre]);
+    SCRUTINS_LOCAUX.forEach(({ key, scope, degre }) => {
+      Promise.all([
+        api.get<{ votants: number; nonVotants: number; academie: string | null }>(
+          `/stats/camembert${qs({ scope, spelc, degre })}`
+        ),
+        api.get<{ votants: number; nonVotants: number }>(`/stats/camembert-adherents${qs({ scope, spelc, degre })}`),
+        api.get<{ points: CourbePoint[] }>(`/stats/courbe${qs({ scope, spelc, degre })}`),
+        api.get<{ points: CourbePoint[] }>(`/stats/courbe-adherents${qs({ scope, spelc, degre })}`),
+      ]).then(([camembert, camembertAdherents, courbe, courbeAdherents]) => {
+        setSections((prev) => ({
+          ...prev,
+          [key]: { camembert, camembertAdherents, courbe: courbe.points, courbeAdherents: courbeAdherents.points },
+        }));
+      });
+    });
+  }, [spelc]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <label className="text-xs font-medium text-slate-500">Degré :</label>
-        <select
-          className="rounded-md border border-slate-300 px-2 py-1 text-sm"
-          value={degre}
-          onChange={(e) => setDegre(e.target.value as "" | "1D" | "2D")}
-        >
-          <option value="">Tous les degrés</option>
-          <option value="1D">1er degré</option>
-          <option value="2D">2nd degré</option>
-        </select>
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <CamembertCard
-          title={`Participation — ${camembert.academie ?? "—"}`}
-          votants={camembert.votants}
-          nonVotants={camembert.nonVotants}
-        />
-        <CourbeCard
-          title={`Courbe de participation de l'académie ${camembert.academie ?? "—"}`}
-          points={courbe}
-          pointsSecondaire={courbeAdherents}
-          labelPrincipale={camembert.academie ?? "Académie"}
-          labelSecondaire="Adhérents"
-        />
-        <CamembertCard
-          title={`Participation des adhérents — ${spelc}`}
-          votants={camembertAdherents.votants}
-          nonVotants={camembertAdherents.nonVotants}
-        />
-      </div>
+    <div className="space-y-6">
+      {SCRUTINS_LOCAUX.map(({ key, label }) => {
+        const s = sections[key] ?? SECTION_VIDE;
+        return (
+          <div key={key} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+            <h3 className="text-sm font-semibold text-slate-800">
+              {label}
+              {s.camembert.academie ? ` — ${s.camembert.academie}` : ""}
+            </h3>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <CamembertCard
+                title="Taux de participation générale"
+                votants={s.camembert.votants}
+                nonVotants={s.camembert.nonVotants}
+              />
+              <CamembertCard
+                title="Taux de vote des adhérents / sympathisants"
+                votants={s.camembertAdherents.votants}
+                nonVotants={s.camembertAdherents.nonVotants}
+              />
+            </div>
+            <CourbeCard
+              title={`Courbe de participation cumulée — ${label}`}
+              points={s.courbe}
+              pointsSecondaire={s.courbeAdherents}
+              labelPrincipale="Participation générale"
+              labelSecondaire="Adhérents / sympathisants"
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
