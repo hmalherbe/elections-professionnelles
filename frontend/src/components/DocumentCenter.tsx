@@ -8,6 +8,27 @@ import type { CandidatRow, ComposeOptions, DocumentCategory, DocumentItem, Scrut
 
 const SCRUTINS: ScrutinType[] = ["CCMD", "CCMI", "CCMA", "CCML"];
 
+/** Corps électoraux (feuille "Corps2026" du modèle Candelec officiel SNALC,
+ * https://www.snalc.fr/faq-candelec/ — ACADEMIE_SCRUTIN.xlsx). Utilisé comme
+ * suggestions (datalist) ; le champ reste un texte libre. */
+const CORPS_OPTIONS = [
+  "AAE", "ADJAENES", "ADJOINT D'ENSEIGNEMENT (AE)", "ADMINISTRATEUR CIVIL", "AED", "AESH", "ASSAE",
+  "ASSISTANT INGÉNIEUR (AI)", "ASSISTANT LANGUE VIVANTE", "ATEE", "ATRF", "BIBLIOTHÉCAIRE",
+  "BIBLIOTHECAIRE ASS SPE", "CE-EPS", "CONSERVATEUR BIBLIOTHÈQUES", "CONSERVATEUR GÉNÉRAL",
+  "CONTRACTUEL ADMINISTRATIF", "CONTRACTUEL BOE - DÉCRET 1995", "CONTRACTUEL CPE",
+  "CONTRACTUEL DE SANTÉ", "CONTRACTUEL DE SERVICE SOCIAL", "CONTRACTUEL ENSEIGNANT",
+  "CONTRACTUEL PSY-EN", "CONTRACTUEL TECHNIQUE", "CPE", "CTSSAE",
+  "ECR (PRIVÉ) ADJOINT D'ENS", "ECR (PRIVÉ) AGRÉGÉ", "ECR (PRIVÉ) CE D'EPS",
+  "ECR (PRIVÉ) CHAIRE SUPÉRIEURE", "ECR (PRIVÉ) INSTITUTEUR", "ECR (PRIVÉ) MAÎTRE AUXILIAIRE",
+  "ECR (PRIVÉ) PEGC", "ECR (PRIVÉ) PLP", "ECR (PRIVÉ) PROFESSEUR CERTIFIÉ",
+  "ECR (PRIVÉ) PROFESSEUR D'EPS", "ECR (PRIVÉ) PROFESSEUR DES ÉCOLES",
+  "IA-IPR", "IEN", "IGAENR", "IGEN", "INFEN (cat. B)", "INFENES (cat. A)",
+  "INGÉNIEUR DE RECHERCHE", "INGÉNIEUR D'ÉTUDES", "INSTITUTEUR", "MAGASINIER DES BIBLIOTHÈQUES",
+  "MAÎTRE AUXILIAIRE", "MÉDECIN DE L'E.N.", "PEGC", "PERSONNEL DE DIRECTION", "PROFESSEUR AGRÉGÉ",
+  "PROFESSEUR CERTIFIÉ", "PROFESSEUR DE CHAIRES SUP", "PROFESSEUR D'EPS", "PROFESSEUR DES ÉCOLES",
+  "PROFESSEUR LYCÉE PRO", "PSYCHOLOGUE DE L'EN", "SAENES", "TECHNICIEN DE L'EN", "TRF",
+];
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} o`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
@@ -347,7 +368,7 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
   const [spelc, setSpelc] = useState(isAdminGeneral ? spelcs[0] ?? "" : "");
   const [scrutin, setScrutin] = useState<ScrutinType>("CCMI");
   const [rows, setRows] = useState<CandidatRow[]>([]);
-  const [form, setForm] = useState({ rang: "", nom: "", prenom: "", college: "" });
+  const [form, setForm] = useState({ rang: "", civilite: "M.", nom: "", prenom: "", corps: "" });
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -366,8 +387,15 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
     e.preventDefault();
     setError(null);
     try {
-      await api.post("/candidats", { scrutin, rang: Number(form.rang), nom: form.nom, prenom: form.prenom, college: form.college || undefined });
-      setForm({ rang: "", nom: "", prenom: "", college: "" });
+      await api.post("/candidats", {
+        scrutin,
+        rang: Number(form.rang),
+        civilite: form.civilite,
+        nom: form.nom,
+        prenom: form.prenom,
+        corps: form.corps,
+      });
+      setForm({ rang: "", civilite: "M.", nom: "", prenom: "", corps: "" });
       refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -386,8 +414,8 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
       await api.download("/stats/table-export", `candidats-${scrutin}-${spelc || "export"}.xlsx`, {
         filename: `candidats-${scrutin}-${spelc || "export"}.xlsx`,
         sheetName: scrutin,
-        headers: ["Rang", "Nom", "Prénom", "Collège"],
-        rows: rows.map((r) => [r.rang, r.nom, r.prenom, r.college ?? ""]),
+        headers: ["Rang", "Civilité", "Nom", "Prénom", "Corps"],
+        rows: rows.map((r) => [r.rang, r.civilite ?? "", r.nom, r.prenom, r.corps ?? ""]),
       });
     } finally {
       setExporting(false);
@@ -410,9 +438,9 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
 
   return (
     <div className="space-y-4">
-      <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-        Export provisoire (colonnes Rang/Nom/Prénom/Collège) en attendant le modèle officiel Candelec du ministère — à ajuster dès
-        réception du fichier.
+      <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        Colonnes Rang/Civilité/Nom/Prénom/Corps, conformes au modèle de liste de candidats Candelec (feuille « Candidature
+        Liste Candidats » du fichier SNALC ACADEMIE_SCRUTIN.xlsx).
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {isAdminGeneral && (
@@ -441,13 +469,13 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
           onClick={exportList}
           className="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
         >
-          {exporting ? "Export…" : "Exporter (Candelec, provisoire)"}
+          {exporting ? "Export…" : "Exporter (Candelec)"}
         </button>
       </div>
 
       {!isAdminGeneral && (
         <Card title={`Ajouter un candidat — ${scrutin}`}>
-          <form onSubmit={addCandidat} className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <form onSubmit={addCandidat} className="grid grid-cols-2 gap-2 sm:grid-cols-6">
             <input
               required
               type="number"
@@ -457,6 +485,15 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
               value={form.rang}
               onChange={(e) => setForm({ ...form, rang: e.target.value })}
             />
+            <select
+              required
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+              value={form.civilite}
+              onChange={(e) => setForm({ ...form, civilite: e.target.value })}
+            >
+              <option value="M.">M.</option>
+              <option value="Mme">Mme</option>
+            </select>
             <input
               required
               placeholder="Nom"
@@ -472,11 +509,18 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
               onChange={(e) => setForm({ ...form, prenom: e.target.value })}
             />
             <input
-              placeholder="Collège (optionnel)"
+              required
+              list="corps-options"
+              placeholder="Corps"
               className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-              value={form.college}
-              onChange={(e) => setForm({ ...form, college: e.target.value })}
+              value={form.corps}
+              onChange={(e) => setForm({ ...form, corps: e.target.value })}
             />
+            <datalist id="corps-options">
+              {CORPS_OPTIONS.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
             <button className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">Ajouter</button>
           </form>
           {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
@@ -486,8 +530,8 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
       {!isAdminGeneral && (
         <FileUploadCard
           title={`Import de la liste — ${scrutin}`}
-          subtitle={`Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace ENTIÈREMENT la liste de candidats "${scrutin}" déjà saisie pour ce Spelc (les autres scrutins ne sont pas touchés). Le collège est facultatif.`}
-          expectedColumns={["Rang", "Nom", "Prénom", "Collège"]}
+          subtitle={`Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace ENTIÈREMENT la liste de candidats "${scrutin}" déjà saisie pour ce Spelc (les autres scrutins ne sont pas touchés).`}
+          expectedColumns={["Rang", "Civilité", "Nom", "Prénom", "Corps"]}
           accept=".csv,.xlsx"
           onUpload={importList}
         />
@@ -498,9 +542,10 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
               <th className="py-2 pr-4">Rang</th>
+              <th className="px-4 py-2">Civilité</th>
               <th className="px-4 py-2">Nom</th>
               <th className="px-4 py-2">Prénom</th>
-              <th className="px-4 py-2">Collège</th>
+              <th className="px-4 py-2">Corps</th>
               {!isAdminGeneral && <th className="px-4 py-2"></th>}
             </tr>
           </thead>
@@ -508,9 +553,10 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-slate-100">
                 <td className="py-1.5 pr-4">{r.rang}</td>
+                <td className="px-4 py-1.5 text-slate-500">{r.civilite ?? "—"}</td>
                 <td className="px-4 py-1.5">{r.nom}</td>
                 <td className="px-4 py-1.5">{r.prenom}</td>
-                <td className="px-4 py-1.5 text-slate-500">{r.college ?? "—"}</td>
+                <td className="px-4 py-1.5 text-slate-500">{r.corps ?? "—"}</td>
                 {!isAdminGeneral && (
                   <td className="px-4 py-1.5 text-right">
                     <button type="button" onClick={() => removeCandidat(r.id)} className="text-xs text-red-600 hover:underline">

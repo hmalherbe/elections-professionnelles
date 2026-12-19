@@ -1,7 +1,8 @@
 /**
  * Test de bout en bout, en conditions réelles (vrai serveur HTTP éphémère,
  * vrai routeur candidats.ts, vrais tokens JWT), de l'import de liste de
- * candidats (CSV) en plus de la saisie manuelle — demande du 2026-12-19.
+ * candidats (CSV) en plus de la saisie manuelle — demande du 2026-12-19,
+ * colonnes Rang/Civilité/Nom/Prénom/Corps conformes au modèle Candelec réel.
  * Seed des comptes de test, exécute les contrôles, puis supprime tout ce
  * qu'il a créé, qu'il ait réussi ou échoué.
  *
@@ -63,9 +64,10 @@ async function run() {
       spelc: string;
       scrutin: string;
       rang: number;
+      civilite: string | null;
       nom: string;
       prenom: string;
-      college: string | null;
+      corps: string | null;
     }
 
     async function listCandidats(user: AuthUser, scrutin: string): Promise<CandidatRow[]> {
@@ -85,24 +87,32 @@ async function run() {
     const manualRes = await fetch(`${base}/api/candidats`, {
       method: "POST",
       headers: { ...authHeaders(userA), "Content-Type": "application/json" },
-      body: JSON.stringify({ scrutin: "CCMI", rang: 1, nom: "Manuel", prenom: "Ancien" }),
+      body: JSON.stringify({ scrutin: "CCMI", rang: 1, civilite: "M.", nom: "Manuel", prenom: "Ancien", corps: "PROFESSEUR CERTIFIÉ" }),
     });
     check("Saisie manuelle initiale acceptée (201)", manualRes.status === 201);
+
+    // 1bis. Civilité/Corps requis à la saisie manuelle.
+    const missingCorpsRes = await fetch(`${base}/api/candidats`, {
+      method: "POST",
+      headers: { ...authHeaders(userA), "Content-Type": "application/json" },
+      body: JSON.stringify({ scrutin: "CCMI", rang: 2, civilite: "M.", nom: "SansCorps", prenom: "Test", corps: "" }),
+    });
+    check("Corps manquant rejeté à la saisie manuelle (400)", missingCorpsRes.status === 400);
 
     // 2. Un second scrutin (CCMA) saisi à la main — ne doit JAMAIS être touché par l'import CCMI.
     await fetch(`${base}/api/candidats`, {
       method: "POST",
       headers: { ...authHeaders(userA), "Content-Type": "application/json" },
-      body: JSON.stringify({ scrutin: "CCMA", rang: 1, nom: "AutreScrutin", prenom: "Intact" }),
+      body: JSON.stringify({ scrutin: "CCMA", rang: 1, civilite: "Mme", nom: "AutreScrutin", prenom: "Intact", corps: "PROFESSEUR AGRÉGÉ" }),
     });
 
-    // 3. Import CSV pour CCMI (3 candidats, dont une ligne avec collège et une ligne invalide).
+    // 3. Import CSV pour CCMI (3 candidats avec civilité/corps, 1 ligne invalide).
     const csv = [
-      "Rang,Nom,Prenom,Collège",
-      "1,Durand,Alice,Collège A",
-      "2,Martin,Bruno,",
-      "3,Petit,Chloe,Collège B",
-      ",SansRang,Invalide,", // ligne invalide : rang manquant
+      "Rang,Civilité,Nom,Prenom,Corps",
+      "1,Mme,Durand,Alice,PROFESSEUR CERTIFIÉ",
+      "2,M.,Martin,Bruno,PROFESSEUR DES ÉCOLES",
+      "3,Mme,Petit,Chloe,CPE",
+      ",M.,SansRang,Invalide,SAENES", // ligne invalide : rang manquant
     ].join("\n");
     const importRes = await importCsv(userA, "CCMI", csv);
     check(
@@ -113,16 +123,28 @@ async function run() {
 
     const afterImport = await listCandidats(userA, "CCMI");
     check(
-      "La liste CCMI est entièrement remplacée (le candidat saisi manuellement a disparu)",
+      "La liste CCMI est entièrement remplacée (les candidats saisis manuellement ont disparu)",
       afterImport.length === 3 && !afterImport.some((c) => c.nom === "Manuel")
     );
     check(
-      "Les rangs/noms/collèges importés sont corrects",
+      "Les rangs/civilités/noms/corps importés sont corrects",
       afterImport.find((c) => c.rang === 1)?.nom === "Durand" &&
-        afterImport.find((c) => c.rang === 1)?.college === "Collège A" &&
-        afterImport.find((c) => c.rang === 2)?.college === null &&
+        afterImport.find((c) => c.rang === 1)?.civilite === "Mme" &&
+        afterImport.find((c) => c.rang === 1)?.corps === "PROFESSEUR CERTIFIÉ" &&
+        afterImport.find((c) => c.rang === 2)?.corps === "PROFESSEUR DES ÉCOLES" &&
         afterImport.find((c) => c.rang === 3)?.nom === "Petit"
     );
+
+    // 3bis. Ligne sans corps rejetée.
+    const csvNoCorps = ["Rang,Civilité,Nom,Prenom,Corps", "1,M.,SansCorps,Test,"].join("\n");
+    const importNoCorps = await importCsv(userA, "CCMI", csvNoCorps);
+    check(
+      "Import CSV : ligne sans corps rejetée, aucun candidat importé",
+      importNoCorps.status === 201 && importNoCorps.body.count === 0 && importNoCorps.body.errors?.length === 1,
+      JSON.stringify(importNoCorps.body)
+    );
+    // L'import ayant remplacé (même vide), on réimporte le jeu de 3 candidats pour la suite du test.
+    await importCsv(userA, "CCMI", csv);
 
     const ccmaUntouched = await listCandidats(userA, "CCMA");
     check(
@@ -131,7 +153,7 @@ async function run() {
     );
 
     // 4. Un second import CCMI (remplace à nouveau, confirme l'idempotence du remplacement).
-    const csv2 = ["Rang,Nom,Prenom", "1,Nouveau,Candidat"].join("\n");
+    const csv2 = ["Rang,Civilité,Nom,Prenom,Corps", "1,M.,Nouveau,Candidat,ATRF"].join("\n");
     const importRes2 = await importCsv(userA, "CCMI", csv2);
     check("Second import CCMI accepté (1 candidat)", importRes2.status === 201 && importRes2.body.count === 1);
     const afterImport2 = await listCandidats(userA, "CCMI");
@@ -144,7 +166,7 @@ async function run() {
     await fetch(`${base}/api/candidats`, {
       method: "POST",
       headers: { ...authHeaders(userB), "Content-Type": "application/json" },
-      body: JSON.stringify({ scrutin: "CCMI", rang: 1, nom: "SpelcB", prenom: "Intact" }),
+      body: JSON.stringify({ scrutin: "CCMI", rang: 1, civilite: "Mme", nom: "SpelcB", prenom: "Intact", corps: "CPE" }),
     });
     await importCsv(userA, "CCMI", csv2);
     const spelcBList = await listCandidats(userB, "CCMI");

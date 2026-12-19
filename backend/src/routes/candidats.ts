@@ -7,9 +7,12 @@ import { parseCsvBuffer } from "../lib/csv.js";
 
 /**
  * Listes de candidats par Spelc et par scrutin (CCMD/CCMI/CCMA/CCML), saisies
- * par chaque Spelc — l'export au format officiel Candelec (table-export
- * générique en attendant le vrai modèle du ministère, voir frontend) reste à
- * remplacer dès réception de ce modèle.
+ * par chaque Spelc. Colonnes Rang/Civilité/Nom/Prénom/Corps — confirmées le
+ * 2026-12-19 par le tableur "CandidatureListeCandidats" fourni par le SNALC
+ * pour Candelec (snalc.fr/faq-candelec), seule source concrète trouvée pour
+ * ce format : pas de "collège électoral" dans ce modèle (contrairement à
+ * l'ancien champ "college" provisoire de cette appli, retiré de l'UI/export/
+ * import mais laissé en base pour les lignes déjà saisies — voir db/index.ts).
  */
 
 const router = Router();
@@ -23,8 +26,11 @@ interface CandidatRow {
   spelc: string;
   scrutin: string;
   rang: number;
+  civilite: string | null;
   nom: string;
   prenom: string;
+  corps: string | null;
+  /** Ancien champ provisoire, non alimenté par cette version — voir db/index.ts. */
   college: string | null;
 }
 
@@ -43,20 +49,23 @@ router.get("/", (req, res) => {
 });
 
 function validateBody(body: unknown, user: { role: string; spelc: string | null }) {
-  const { scrutin, rang, nom, prenom, college } = (body ?? {}) as Record<string, unknown>;
+  const { scrutin, rang, civilite, nom, prenom, corps } = (body ?? {}) as Record<string, unknown>;
   if (typeof scrutin !== "string" || !SCRUTINS.includes(scrutin)) return { error: "Scrutin invalide (CCMD/CCMI/CCMA/CCML)." };
   if (typeof rang !== "number" || !Number.isInteger(rang) || rang < 1) return { error: "Rang invalide." };
+  if (typeof civilite !== "string" || !civilite.trim()) return { error: "Civilité requise." };
   if (typeof nom !== "string" || !nom.trim()) return { error: "Nom requis." };
   if (typeof prenom !== "string" || !prenom.trim()) return { error: "Prénom requis." };
+  if (typeof corps !== "string" || !corps.trim()) return { error: "Corps requis." };
   if (user.role !== "admin_spelc" || !user.spelc) return { error: "Seul un admin Spelc peut saisir ses candidats." };
   return {
     value: {
       spelc: user.spelc,
       scrutin,
       rang,
+      civilite: civilite.trim(),
       nom: nom.trim(),
       prenom: prenom.trim(),
-      college: typeof college === "string" && college.trim() ? college.trim() : null,
+      corps: corps.trim(),
     },
   };
 }
@@ -69,8 +78,8 @@ router.post("/", (req, res) => {
   }
   const v = result.value!;
   const info = db
-    .prepare("INSERT INTO candidats (spelc, scrutin, rang, nom, prenom, college) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(v.spelc, v.scrutin, v.rang, v.nom, v.prenom, v.college);
+    .prepare("INSERT INTO candidats (spelc, scrutin, rang, civilite, nom, prenom, corps) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(v.spelc, v.scrutin, v.rang, v.civilite, v.nom, v.prenom, v.corps);
   res.status(201).json({ id: info.lastInsertRowid });
 });
 
@@ -91,12 +100,13 @@ router.put("/:id", (req, res) => {
     return;
   }
   const v = result.value!;
-  db.prepare("UPDATE candidats SET scrutin = ?, rang = ?, nom = ?, prenom = ?, college = ? WHERE id = ?").run(
+  db.prepare("UPDATE candidats SET scrutin = ?, rang = ?, civilite = ?, nom = ?, prenom = ?, corps = ? WHERE id = ?").run(
     v.scrutin,
     v.rang,
+    v.civilite,
     v.nom,
     v.prenom,
-    v.college,
+    v.corps,
     req.params.id
   );
   res.json({ ok: true });
@@ -119,12 +129,12 @@ router.delete("/:id", (req, res) => {
 
 /**
  * Import de la liste complète d'un scrutin (CSV/Excel), en plus de la
- * saisie manuelle (demande du 2026-12-19) — colonnes attendues : Rang, Nom,
- * Prénom, Collège (facultatif). Remplace ENTIÈREMENT la liste existante de
- * ce (Spelc, scrutin) : un import représente la liste ordonnée complète du
- * scrutin, jamais un ajout partiel (mêmes risques de doublon de rang qu'un
- * ajout manuel répété) — même principe que l'import des adhérents
- * (routes/adherents.ts).
+ * saisie manuelle — colonnes attendues : Rang, Civilité, Nom, Prénom, Corps
+ * (voir le commentaire en tête de fichier pour la source de ce format).
+ * Remplace ENTIÈREMENT la liste existante de ce (Spelc, scrutin) : un
+ * import représente la liste ordonnée complète du scrutin, jamais un ajout
+ * partiel (mêmes risques de doublon de rang qu'un ajout manuel répété) —
+ * même principe que l'import des adhérents (routes/adherents.ts).
  */
 router.post("/import", requireRole("admin_spelc"), upload.single("file"), async (req, res) => {
   if (!req.file) {
@@ -148,7 +158,7 @@ router.post("/import", requireRole("admin_spelc"), upload.single("file"), async 
       ? parseCsvBuffer(req.file.buffer)
       : rowsAsObjects((await loadWorkbook(req.file.buffer)).worksheets[0]);
 
-    const toInsert: { rang: number; nom: string; prenom: string; college: string | null }[] = [];
+    const toInsert: { rang: number; civilite: string; nom: string; prenom: string; corps: string }[] = [];
     const errors: { row: number; message: string }[] = [];
     rows.forEach((row, idx) => {
       const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
@@ -156,13 +166,18 @@ router.post("/import", requireRole("admin_spelc"), upload.single("file"), async 
         return acc;
       }, {});
       const rang = keys["rang"];
+      const civilite = keys["civilite"] ?? keys["civilité"];
       const nom = keys["nom"];
       const prenom = keys["prenom"] ?? keys["prénom"];
-      const college = keys["college"] ?? keys["collège"];
+      const corps = keys["corps"];
       if (!rang && !nom && !prenom) return; // ligne vide
       const rangNum = Number(rang);
       if (!Number.isInteger(rangNum) || rangNum < 1) {
         errors.push({ row: idx + 2, message: "Rang invalide (entier >= 1 attendu)." });
+        return;
+      }
+      if (!civilite || !String(civilite).trim()) {
+        errors.push({ row: idx + 2, message: "Civilité requise." });
         return;
       }
       if (!nom || !String(nom).trim()) {
@@ -173,19 +188,26 @@ router.post("/import", requireRole("admin_spelc"), upload.single("file"), async 
         errors.push({ row: idx + 2, message: "Prénom requis." });
         return;
       }
+      if (!corps || !String(corps).trim()) {
+        errors.push({ row: idx + 2, message: "Corps requis." });
+        return;
+      }
       toInsert.push({
         rang: rangNum,
+        civilite: String(civilite).trim(),
         nom: String(nom).trim(),
         prenom: String(prenom).trim(),
-        college: college && String(college).trim() ? String(college).trim() : null,
+        corps: String(corps).trim(),
       });
     });
 
     const del = db.prepare("DELETE FROM candidats WHERE spelc = ? AND scrutin = ?");
-    const insert = db.prepare("INSERT INTO candidats (spelc, scrutin, rang, nom, prenom, college) VALUES (?, ?, ?, ?, ?, ?)");
+    const insert = db.prepare(
+      "INSERT INTO candidats (spelc, scrutin, rang, civilite, nom, prenom, corps) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    );
     const tx = db.transaction(() => {
       del.run(user.spelc, scrutin);
-      for (const c of toInsert) insert.run(user.spelc, scrutin, c.rang, c.nom, c.prenom, c.college);
+      for (const c of toInsert) insert.run(user.spelc, scrutin, c.rang, c.civilite, c.nom, c.prenom, c.corps);
     });
     tx();
 

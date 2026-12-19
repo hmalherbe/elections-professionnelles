@@ -305,8 +305,11 @@ export function migrate(): void {
 
     -- Liste des candidats d'un Spelc pour un scrutin donné (CCMD/CCMI/CCMA/
     -- CCML), saisie manuellement puis exportée au format Candelec (voir
-    -- routes/candidats.ts — export provisoire en attendant le modèle officiel
-    -- du ministère).
+    -- routes/candidats.ts). "college" est l'ancien champ provisoire (retiré
+    -- de l'UI/export le 2026-12-19 — voir plus bas l'ajout de civilite/corps) :
+    -- le vrai modèle Candelec (tableur SNALC "CandidatureListeCandidats",
+    -- confirmé sur snalc.fr/faq-candelec) utilise Rang/Civilité/Nom/Prénom/
+    -- Corps, pas de collège.
     CREATE TABLE IF NOT EXISTS candidats (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       spelc TEXT NOT NULL,
@@ -386,6 +389,12 @@ export function migrate(): void {
   // "Responsable du suivi"). Facultatif, jamais imposé par un import qui
   // n'a pas cette colonne.
   addColumnIfMissing("adherents", "responsable", "TEXT");
+  // Modèle Candelec confirmé (demande du 2026-12-19, voir commentaire sur la
+  // table candidats) : Civilité et Corps remplacent l'ancien champ "college"
+  // provisoire (conservé en base pour les lignes déjà saisies, mais plus
+  // utilisé par l'UI/l'export/l'import).
+  addColumnIfMissing("candidats", "civilite", "TEXT");
+  addColumnIfMissing("candidats", "corps", "TEXT");
   // Symétrique côté émargements : certains fichiers électeurs distinguent un
   // nom d'usage (colonne "nom" existante) d'un nom de naissance — ex. nom
   // marital différent — nécessaire pour le rapprochement si l'adhérent est

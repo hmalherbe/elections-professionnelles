@@ -306,7 +306,10 @@ export interface CandidatRow {
   spelc: string;
   scrutin: ScrutinType;
   rang: number;
+  civilite: string | null;
   nom: string;
   prenom: string;
+  corps: string | null;
+  /** Ancien champ provisoire (collège électoral), remplacé par civilite/corps. */
   college: string | null;
 }
