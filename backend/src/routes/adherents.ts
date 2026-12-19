@@ -48,6 +48,16 @@ function normalizeCategorie(value: unknown): AdherentCategorie {
     : "adherent";
 }
 
+/** Catégorie d'une ligne d'import, lue dans la colonne dédiée (reconnue par
+ * plusieurs en-têtes tolérés) — demande du 2026-12-19 : un seul fichier
+ * mélange adhérents et sympathisants, distingués ligne à ligne plutôt que
+ * par deux imports séparés. */
+function rowCategorie(keys: Record<string, unknown>): AdherentCategorie {
+  return normalizeCategorie(
+    keys["categorie"] ?? keys["catégorie"] ?? keys["adherent/sympathisant"] ?? keys["adhérent/sympathisant"]
+  );
+}
+
 router.use(requireAuth);
 
 router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.single("file"), async (req, res) => {
@@ -65,29 +75,29 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
     return;
   }
 
-  // "adherent" (liste par défaut) ou "sympathisant" — deux listes distinctes
-  // pour ce Spelc (voir normalizeCategorie) : chacune remplace UNIQUEMENT sa
-  // propre liste précédente, jamais l'autre catégorie.
-  const categorie = normalizeCategorie(req.body?.categorie);
-
   try {
     const isCsv = /\.csv$/i.test(req.file.originalname);
     const rows: Record<string, unknown>[] = isCsv
       ? parseCsvBuffer(req.file.buffer)
       : rowsAsObjects((await loadWorkbook(req.file.buffer)).worksheets[0]);
 
-    const del = db.prepare("DELETE FROM adherents WHERE spelc = ? AND categorie = ?");
+    // Import unique (demande du 2026-12-19) : un seul fichier, adhérents et
+    // sympathisants mélangés, distingués par une colonne "Catégorie" lue
+    // ligne à ligne (rowCategorie) — remplace entièrement la liste
+    // précédente de ce Spelc, les deux catégories confondues.
+    const del = db.prepare("DELETE FROM adherents WHERE spelc = ?");
     const insert = db.prepare(
       `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie, responsable)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    let count = 0;
+    let countAdherents = 0;
+    let countSympathisants = 0;
     const tx = db.transaction(() => {
-      del.run(spelc, categorie);
+      del.run(spelc);
       for (const row of rows) {
         // colonnes attendues : nom, prenom, mail, numéro de mobile (ordre positionnel
-        // toléré) puis, en option, nom de naissance et responsable — reconnues
-        // uniquement par leur en-tête, jamais par position (voir plus bas).
+        // toléré) puis, en option, nom de naissance, catégorie et responsable —
+        // reconnues uniquement par leur en-tête, jamais par position (voir plus bas).
         const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
           acc[k.toLowerCase().trim()] = row[k];
           return acc;
@@ -98,12 +108,14 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
         const mobile = sanitizeMobile(
           keys["mobile"] ?? keys["numero de mobile"] ?? keys["numéro de mobile"] ?? Object.values(row)[3]
         );
-        // Pas de repli positionnel pour nom_naissance/responsable (champs facultatifs,
-        // sans convention d'ordre établie) : une colonne supplémentaire non reconnue
-        // dans un fichier sans ces en-têtes ne doit jamais être prise pour l'un d'eux.
+        // Pas de repli positionnel pour nom_naissance/catégorie/responsable (champs
+        // facultatifs, sans convention d'ordre établie) : une colonne supplémentaire
+        // non reconnue dans un fichier sans ces en-têtes ne doit jamais être prise
+        // pour l'un d'eux.
         const nomNaissance = keys["nom de naissance"] ?? keys["nom_naissance"];
         const responsable = keys["responsable"] ?? keys["responsable du suivi"];
         if (!nom || !prenom) continue;
+        const categorie = rowCategorie(keys);
         insert.run(
           spelc,
           String(nom).trim(),
@@ -118,11 +130,12 @@ router.post("/upload", requireRole("admin_spelc", "admin_general"), upload.singl
           categorie,
           responsable ? String(responsable).trim() : null
         );
-        count++;
+        if (categorie === "sympathisant") countSympathisants++;
+        else countAdherents++;
       }
     });
     tx();
-    res.status(201).json({ count, categorie });
+    res.status(201).json({ count: countAdherents + countSympathisants, countAdherents, countSympathisants });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }
@@ -149,17 +162,18 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
       (db.prepare("SELECT spelc FROM ref_spelc").all() as { spelc: string }[]).map((r) => r.spelc)
     );
 
-    const del = db.prepare("DELETE FROM adherents WHERE spelc = ? AND categorie = ?");
+    const del = db.prepare("DELETE FROM adherents WHERE spelc = ?");
     const insert = db.prepare(
       `INSERT INTO adherents (spelc, nom, prenom, nom_norm, prenom_norm, nom_naissance, nom_naissance_norm, mail, mobile, uploaded_by, categorie, responsable)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
-    // Regroupées par (spelc, categorie) plutôt que par spelc seul : une
-    // colonne "categorie" optionnelle (adherent/sympathisant, voir
-    // normalizeCategorie) permet de mêler les deux dans un seul fichier
-    // groupé sans que l'import de l'une efface l'autre pour ce Spelc.
-    const byKey = new Map<string, { spelc: string; categorie: AdherentCategorie; rows: Record<string, unknown>[] }>();
+    // Un seul fichier, adhérents et sympathisants mélangés (distingués ligne
+    // à ligne par rowCategorie) : regroupées par spelc seul, pas par
+    // (spelc, categorie) — l'import remplace la liste COMPLÈTE de chaque
+    // Spelc mentionné, les deux catégories confondues (demande du
+    // 2026-12-19, même principe que /upload ci-dessus).
+    const bySpelc = new Map<string, Record<string, unknown>[]>();
     const errors: { row: number; message: string }[] = [];
     rows.forEach((row, idx) => {
       const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
@@ -182,20 +196,18 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
         errors.push({ row: idx + 2, message: "Nom et/ou prénom manquant(s) — ligne ignorée." });
         return;
       }
-      const categorie = normalizeCategorie(keys["categorie"]);
-      const key = `${spelc}|${categorie}`;
-      const entry = byKey.get(key) ?? { spelc, categorie, rows: [] };
-      entry.rows.push(row);
-      byKey.set(key, entry);
+      const arr = bySpelc.get(spelc) ?? [];
+      arr.push(row);
+      bySpelc.set(spelc, arr);
     });
 
     let totalAdherents = 0;
     const spelcsProcessed = new Set<string>();
     const tx = db.transaction(() => {
-      for (const { spelc, categorie, rows: groupRows } of byKey.values()) {
+      for (const [spelc, spelcRows] of bySpelc.entries()) {
         spelcsProcessed.add(spelc);
-        del.run(spelc, categorie);
-        for (const row of groupRows) {
+        del.run(spelc);
+        for (const row of spelcRows) {
           const keys = Object.keys(row).reduce<Record<string, unknown>>((acc, k) => {
             acc[k.toLowerCase().trim()] = row[k];
             return acc;
@@ -218,7 +230,7 @@ router.post("/import-all", requireRole("admin_general"), upload.single("file"), 
             mail ? String(mail).trim() : null,
             mobile,
             req.user!.id,
-            categorie,
+            rowCategorie(keys),
             responsable ? String(responsable).trim() : null
           );
           totalAdherents++;

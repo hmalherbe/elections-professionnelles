@@ -1,10 +1,11 @@
 /**
  * Test de bout en bout, en conditions réelles (vrai serveur HTTP éphémère,
- * vrais routeurs adherents.ts/brevo.ts, vrais tokens JWT), des deux
+ * vrais routeurs adherents.ts/brevo.ts, vrais tokens JWT), des
  * fonctionnalités demandées le 2026-12-19 pour l'onglet "Relances
  * adhérents" :
- *   1. Listes distinctes adhérents/sympathisants (import séparé, ciblage
- *      des relances par catégorie).
+ *   1. Import unique adhérents/sympathisants, catégorie lue dans une
+ *      colonne du fichier (pas deux imports séparés) ; ciblage des
+ *      relances par catégorie.
  *   2. Résolution des destinataires de l'alerte "import mis à jour"
  *      (national -> tous les admins Spelc ; académique -> seulement ceux
  *      de cette académie, y compris le cas d'un Spelc à cheval sur deux
@@ -79,16 +80,22 @@ function authHeaders(user: AuthUser): Record<string, string> {
   return { Authorization: `Bearer ${signToken(user)}` };
 }
 
-function csvFor(rows: { nom: string; prenom: string }[]): string {
-  return ["Nom,Prenom", ...rows.map((r) => `${r.nom},${r.prenom}`)].join("\n");
+/** Catégorie omise : teste le repli par défaut sur "Adhérent" (rowCategorie). */
+function csvFor(rows: { nom: string; prenom: string; categorie?: string }[]): string {
+  return [
+    "Nom,Prenom,Catégorie",
+    ...rows.map((r) => `${r.nom},${r.prenom},${r.categorie ?? ""}`),
+  ].join("\n");
 }
 
-async function uploadAdherents(base: string, user: AuthUser, categorie: string, rows: { nom: string; prenom: string }[]) {
+/** Un seul fichier, adhérents et sympathisants mélangés (distingués par la
+ * colonne Catégorie) — remplace la liste ENTIÈRE du Spelc à chaque appel,
+ * les deux catégories confondues (demande du 2026-12-19). */
+async function uploadAdherents(base: string, user: AuthUser, rows: { nom: string; prenom: string; categorie?: string }[]) {
   const form = new FormData();
   form.append("file", new Blob([csvFor(rows)], { type: "text/csv" }), "liste.csv");
-  form.append("categorie", categorie);
   const res = await fetch(`${base}/api/adherents/upload`, { method: "POST", headers: authHeaders(user), body: form });
-  return { status: res.status, body: (await res.json()) as { count: number; categorie: string } };
+  return { status: res.status, body: (await res.json()) as { count: number; countAdherents: number; countSympathisants: number } };
 }
 
 function insertAcademiqueImport(academie: string): number {
@@ -116,19 +123,20 @@ async function run() {
   const base = `http://127.0.0.1:${address.port}`;
 
   try {
-    // --- Partie 1 : listes adhérents/sympathisants distinctes ---------
+    // --- Partie 1 : import unique, catégorie lue dans une colonne ------
 
-    const up1 = await uploadAdherents(base, userA, "adherent", [
-      { nom: "Durand", prenom: "Alice" },
-      { nom: "Martin", prenom: "Bruno" },
+    const up1 = await uploadAdherents(base, userA, [
+      { nom: "Durand", prenom: "Alice", categorie: "Adherent" }, // casse variée
+      { nom: "Martin", prenom: "Bruno", categorie: "adherent" },
+      { nom: "Dupont", prenom: "Eve", categorie: "" }, // colonne vide -> défaut "Adhérent"
+      { nom: "Petit", prenom: "Chloe", categorie: "Sympathisant" },
+      { nom: "Leroy", prenom: "David", categorie: "sympathisant" },
     ]);
-    check("Upload de la liste adhérents (2 lignes)", up1.status === 201 && up1.body.count === 2);
-
-    const up2 = await uploadAdherents(base, userA, "sympathisant", [
-      { nom: "Petit", prenom: "Chloe" },
-      { nom: "Leroy", prenom: "David" },
-    ]);
-    check("Upload de la liste sympathisants (2 lignes)", up2.status === 201 && up2.body.count === 2);
+    check(
+      "Upload unique (5 lignes) : 3 adhérents (dont 1 par défaut) + 2 sympathisants",
+      up1.status === 201 && up1.body.count === 5 && up1.body.countAdherents === 3 && up1.body.countSympathisants === 2,
+      JSON.stringify(up1.body)
+    );
 
     interface AdherentRow {
       id: number;
@@ -139,11 +147,12 @@ async function run() {
     const listAll = (await (
       await fetch(`${base}/api/adherents?spelc=${encodeURIComponent(SPELC_A)}`, { headers: authHeaders(userA) })
     ).json()) as { adherents: AdherentRow[] };
-    check("4 contacts au total (2 adhérents + 2 sympathisants)", listAll.adherents.length === 4);
+    check("5 contacts au total (3 adhérents + 2 sympathisants)", listAll.adherents.length === 5);
     check(
-      "Les 2 listes sont bien catégorisées indépendamment",
-      listAll.adherents.filter((a) => a.categorie === "adherent").length === 2 &&
-        listAll.adherents.filter((a) => a.categorie === "sympathisant").length === 2
+      "Catégorie lue correctement par ligne, y compris le repli par défaut (Dupont)",
+      listAll.adherents.filter((a) => a.categorie === "adherent").length === 3 &&
+        listAll.adherents.filter((a) => a.categorie === "sympathisant").length === 2 &&
+        listAll.adherents.find((a) => a.nom === "Dupont")?.categorie === "adherent"
     );
 
     const listAdherents = (await (
@@ -151,7 +160,7 @@ async function run() {
     ).json()) as { adherents: AdherentRow[] };
     check(
       "Filtre ?categorie=adherent ne renvoie que les adhérents",
-      listAdherents.adherents.length === 2 && listAdherents.adherents.every((a) => a.categorie === "adherent")
+      listAdherents.adherents.length === 3 && listAdherents.adherents.every((a) => a.categorie === "adherent")
     );
 
     const listSympathisants = (await (
@@ -219,17 +228,19 @@ async function run() {
       recipientsSympathisant.recipients.length === 1 && recipientsSympathisant.recipients[0].nom === "Petit"
     );
 
-    // Un réimport de la liste adhérents ne doit jamais toucher la liste
-    // sympathisants (deux listes vraiment indépendantes).
-    const up3 = await uploadAdherents(base, userA, "adherent", [{ nom: "Durand", prenom: "Alice" }]);
-    check("Réimport de la liste adhérents (1 ligne, remplace l'ancienne)", up3.status === 201 && up3.body.count === 1);
+    // Un nouvel upload remplace la liste COMPLÈTE du Spelc (adhérents ET
+    // sympathisants confondus) : c'est désormais un seul et même fichier.
+    const up3 = await uploadAdherents(base, userA, [{ nom: "Durand", prenom: "Alice", categorie: "Adherent" }]);
+    check(
+      "Réimport (1 ligne) : remplace tout, y compris les sympathisants",
+      up3.status === 201 && up3.body.count === 1 && up3.body.countAdherents === 1 && up3.body.countSympathisants === 0
+    );
     const afterReupload = (await (
       await fetch(`${base}/api/adherents?spelc=${encodeURIComponent(SPELC_A)}`, { headers: authHeaders(userA) })
     ).json()) as { adherents: AdherentRow[] };
     check(
-      "La liste sympathisants (2) est intacte après le réimport des adhérents (1)",
-      afterReupload.adherents.filter((a) => a.categorie === "adherent").length === 1 &&
-        afterReupload.adherents.filter((a) => a.categorie === "sympathisant").length === 2
+      "Un seul contact restant (Durand) — les 4 autres (dont les 2 sympathisants) ont bien disparu",
+      afterReupload.adherents.length === 1 && afterReupload.adherents[0].nom === "Durand"
     );
 
     // --- Partie 2 : résolution des destinataires de l'alerte d'import --
