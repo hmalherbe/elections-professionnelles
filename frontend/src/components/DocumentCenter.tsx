@@ -376,7 +376,11 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
   const importInputRef = useRef<HTMLInputElement>(null);
 
   function refresh() {
-    if (!spelc) {
+    // Pour un admin Spelc, le Spelc est dérivé côté serveur du token (voir
+    // GET /candidats) : l'état local spelc, jamais renseigné dans ce cas,
+    // ne doit pas bloquer le chargement. Seul l'admin général doit attendre
+    // d'avoir choisi un Spelc dans le menu déroulant.
+    if (isAdminGeneral && !spelc) {
       setRows([]);
       return;
     }
