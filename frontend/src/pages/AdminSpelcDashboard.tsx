@@ -21,7 +21,7 @@ import type { SocialLinks } from "../lib/socialLinks";
 
 const TABS = [
   "Vue Spelc",
-  "Résultats 2022",
+  "Résultats CCM 2022",
   "Résultats CCM 2026",
   "Participation par établissement",
   "Scrutins",
@@ -65,7 +65,7 @@ export function AdminSpelcDashboard() {
       </div>
 
       {tab === "Vue Spelc" && <VueSpelc spelc={spelc} scope={scope} />}
-      {tab === "Résultats 2022" && <Ccm2022ResultsTab mode="spelc" value={spelc} />}
+      {tab === "Résultats CCM 2022" && <Ccm2022ResultsTab mode="spelc" value={spelc} />}
       {tab === "Résultats CCM 2026" && <Ccm2026ResultsTab mode="spelc" value={spelc} />}
       {tab === "Scrutins" && (
         <ScrutinsTab scope={scope} spelc={spelc} allowAdherentFilter={scope === "academique"} groupByEtablissement />

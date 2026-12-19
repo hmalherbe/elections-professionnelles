@@ -16,7 +16,7 @@ import type { CourbePoint, ImportRecord } from "../lib/types";
 
 const TABS = [
   "Vue académie",
-  "Résultats 2022",
+  "Résultats CCM 2022",
   "Résultats CCM 2026",
   "Participation par établissement",
   "Scrutins",
@@ -49,14 +49,14 @@ export function AdminAcademiqueDashboard() {
           ))}
         </div>
         {tab !== "Imports" &&
-          tab !== "Résultats 2022" &&
+          tab !== "Résultats CCM 2022" &&
           tab !== "Résultats CCM 2026" &&
           tab !== "Centre de messagerie" &&
           tab !== "Centre de dépôt et de partage de documents" && <ScopeToggle scope={scope} onChange={setScope} />}
       </div>
 
       {tab === "Vue académie" && <VueAcademie academie={academie} scope={scope} />}
-      {tab === "Résultats 2022" && <Ccm2022ResultsTab mode="academie" value={academie} />}
+      {tab === "Résultats CCM 2022" && <Ccm2022ResultsTab mode="academie" value={academie} />}
       {tab === "Résultats CCM 2026" && <Ccm2026ResultsTab mode="academie" value={academie} />}
       {tab === "Scrutins" && <ScrutinsTab scope={scope} academie={academie} groupByEtablissement />}
       {tab === "Participation par établissement" && <EtablissementsTab scope={scope} academie={academie} />}
