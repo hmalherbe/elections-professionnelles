@@ -2553,7 +2553,15 @@ function UsersPanel() {
                       }}
                     />
                   ) : (
-                    u.mobile ?? "—"
+                    <span className="inline-flex items-center gap-2">
+                      {u.mobile ?? "—"}
+                      <button
+                        className="text-xs text-slate-400 hover:text-slate-600 hover:underline"
+                        onClick={() => startEditEmail(u)}
+                      >
+                        Modifier
+                      </button>
+                    </span>
                   )}
                 </td>
                 <td className="px-4 py-1.5 text-slate-500">
