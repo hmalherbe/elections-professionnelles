@@ -167,6 +167,7 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
   const [adherents, setAdherents] = useState<Adherent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filtre, setFiltre] = useState<"all" | AdherentCategorie>("all");
+  const [responsableFiltre, setResponsableFiltre] = useState<string>("");
 
   function refresh() {
     setError(null);
@@ -177,7 +178,13 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
   }
   useEffect(refresh, [spelc]);
 
-  const visibles = (adherents ?? []).filter((a) => filtre === "all" || a.categorie === filtre);
+  const responsableOptions = [
+    ...new Set((adherents ?? []).map((a) => a.responsable).filter((r): r is string => Boolean(r))),
+  ].sort((a, b) => a.localeCompare(b, "fr"));
+
+  const visibles = (adherents ?? [])
+    .filter((a) => filtre === "all" || a.categorie === filtre)
+    .filter((a) => !responsableFiltre || a.responsable === responsableFiltre);
   const nbAdherents = (adherents ?? []).filter((a) => a.categorie === "adherent").length;
   const nbSympathisants = (adherents ?? []).filter((a) => a.categorie === "sympathisant").length;
 
@@ -203,18 +210,37 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
       />
       {error && <p className="text-sm text-red-600">Erreur lors du chargement des adhérents : {error}</p>}
       <Card title="Adhérents et sympathisants" subtitle={`${nbAdherents} adhérent(s) · ${nbSympathisants} sympathisant(s)`}>
-        <div className="mb-3 inline-flex rounded-md border border-slate-200 bg-slate-50 p-1">
-          {(["all", "adherent", "sympathisant"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFiltre(f)}
-              className={`rounded px-3 py-1 text-sm font-medium ${
-                filtre === f ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {f === "all" ? "Tous" : CATEGORIE_LABELS[f] + "s"}
-            </button>
-          ))}
+        <div className="mb-3 flex flex-wrap items-end gap-3">
+          <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-1">
+            {(["all", "adherent", "sympathisant"] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFiltre(f)}
+                className={`rounded px-3 py-1 text-sm font-medium ${
+                  filtre === f ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {f === "all" ? "Tous" : CATEGORIE_LABELS[f] + "s"}
+              </button>
+            ))}
+          </div>
+          {responsableOptions.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-slate-500">Responsable du suivi</label>
+              <select
+                className="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+                value={responsableFiltre}
+                onChange={(e) => setResponsableFiltre(e.target.value)}
+              >
+                <option value="">Tous</option>
+                {responsableOptions.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-sm">
