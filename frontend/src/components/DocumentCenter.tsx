@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "./Card";
 import { FileUploadCard } from "./FileUploadCard";
 import { api, qs } from "../lib/api";
@@ -360,8 +360,8 @@ function ReadonlyCategoryView({ category, spelcs }: { category: DocumentCategory
 }
 
 /** Saisie (admin Spelc) et consultation/export (admin général + Spelc) des
- * listes de candidats par scrutin. Export provisoire (table-export
- * générique) en attendant le modèle Candelec officiel. */
+ * listes de candidats par scrutin, colonnes Rang/Civilité/Nom/Prénom/Corps
+ * conformes au modèle de liste de candidats Candelec (SNALC). */
 function CandidatsView({ spelcs }: { spelcs: string[] }) {
   const { user } = useAuth();
   const isAdminGeneral = user?.role === "admin_general";
@@ -371,6 +371,9 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
   const [form, setForm] = useState({ rang: "", civilite: "M.", nom: "", prenom: "", corps: "" });
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState<{ type: "ok" | "error"; message: string } | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   function refresh() {
     if (!spelc) {
@@ -436,6 +439,24 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
     );
   }
 
+  async function handleQuickImport(file: File) {
+    if (!confirm(`Importer ce fichier remplacera ENTIÈREMENT la liste de candidats "${scrutin}" déjà saisie pour ce Spelc. Continuer ?`)) {
+      if (importInputRef.current) importInputRef.current.value = "";
+      return;
+    }
+    setImporting(true);
+    setImportStatus(null);
+    try {
+      const message = await importList(file);
+      setImportStatus({ type: "ok", message });
+    } catch (err) {
+      setImportStatus({ type: "error", message: (err as Error).message });
+    } finally {
+      setImporting(false);
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  }
+
   return (
     <div className="space-y-4">
       <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -463,15 +484,43 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
             {s}
           </button>
         ))}
+        {!isAdminGeneral && (
+          <>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".csv,.xlsx"
+              disabled={importing}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleQuickImport(file);
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => importInputRef.current?.click()}
+              className="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+            >
+              {importing ? "Import…" : "Importer candidats Candelec"}
+            </button>
+          </>
+        )}
         <button
           type="button"
           disabled={exporting || rows.length === 0}
           onClick={exportList}
-          className="ml-auto rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+          className={`rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60 ${isAdminGeneral ? "ml-auto" : ""}`}
         >
           {exporting ? "Export…" : "Exporter (Candelec)"}
         </button>
       </div>
+      {importStatus && (
+        <p className={`whitespace-pre-line text-xs ${importStatus.type === "ok" ? "text-emerald-600" : "text-red-600"}`}>
+          {importStatus.message}
+        </p>
+      )}
 
       {!isAdminGeneral && (
         <Card title={`Ajouter un candidat — ${scrutin}`}>
