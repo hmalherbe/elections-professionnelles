@@ -97,12 +97,15 @@ router.get("/compose-options", (req, res) => {
     return;
   }
   if (user.role === "admin_spelc" && user.spelc) {
-    // "animateur" est rattaché au Spelc ; les rôles nationaux (directeur de
-    // campagne) sont toujours candidats, quel que soit le Spelc.
+    // "animateur", "référent élections" et "PSA" sont rattachés au Spelc
+    // (demande du 2026-12-20 : élargi aux deux derniers, jusqu'ici réservés
+    // à la vue académique bien que leur compte puisse être créé avec un
+    // Spelc) ; les rôles nationaux (directeur de campagne) sont toujours
+    // candidats, quel que soit le Spelc.
     const candidates = db
       .prepare(
         `SELECT ${CANDIDATE_FIELDS} FROM users
-         WHERE (role = 'animateur' AND spelc = ?)
+         WHERE (role IN ('animateur','referent_elections','psa') AND spelc = ?)
          OR role IN (${NATIONAL_MESSAGERIE_ROLES.map(() => "?").join(",")})`
       )
       .all(user.spelc, ...NATIONAL_MESSAGERIE_ROLES) as CandidateUser[];
@@ -237,7 +240,7 @@ router.post("/", async (req, res) => {
           db
             .prepare(
               `SELECT id FROM users
-               WHERE (role = 'animateur' AND spelc = ?)
+               WHERE (role IN ('animateur','referent_elections','psa') AND spelc = ?)
                OR role IN (${NATIONAL_MESSAGERIE_ROLES.map(() => "?").join(",")})`
             )
             .all(user.spelc, ...NATIONAL_MESSAGERIE_ROLES) as { id: number }[]
