@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "../db/index.js";
-import { requireAuth, requireRole, MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
+import { requireAuth, requireRole, MESSAGERIE_ROLES, NATIONAL_MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
 import {
   createMessage,
   replyToMessage,
@@ -85,16 +85,37 @@ router.get("/compose-options", (req, res) => {
     return;
   }
   if (user.role === "admin_academique" && user.academie) {
+    const scopedRoles = MESSAGERIE_ROLES.filter((r) => !NATIONAL_MESSAGERIE_ROLES.includes(r));
     const candidates = db
-      .prepare(`SELECT ${CANDIDATE_FIELDS} FROM users WHERE role IN (${MESSAGERIE_ROLES.map(() => "?").join(",")}) AND academie = ?`)
-      .all(...MESSAGERIE_ROLES, user.academie) as CandidateUser[];
+      .prepare(
+        `SELECT ${CANDIDATE_FIELDS} FROM users
+         WHERE (role IN (${scopedRoles.map(() => "?").join(",")}) AND academie = ?)
+         OR role IN (${NATIONAL_MESSAGERIE_ROLES.map(() => "?").join(",")})`
+      )
+      .all(...scopedRoles, user.academie, ...NATIONAL_MESSAGERIE_ROLES) as CandidateUser[];
     res.json({ mode: "candidates", candidates });
     return;
   }
   if (user.role === "admin_spelc" && user.spelc) {
+    // "animateur" est rattaché au Spelc ; les rôles nationaux (directeur de
+    // campagne) sont toujours candidats, quel que soit le Spelc.
     const candidates = db
-      .prepare(`SELECT ${CANDIDATE_FIELDS} FROM users WHERE role IN ('animateur','directeur_campagne') AND spelc = ?`)
-      .all(user.spelc) as CandidateUser[];
+      .prepare(
+        `SELECT ${CANDIDATE_FIELDS} FROM users
+         WHERE (role = 'animateur' AND spelc = ?)
+         OR role IN (${NATIONAL_MESSAGERIE_ROLES.map(() => "?").join(",")})`
+      )
+      .all(user.spelc, ...NATIONAL_MESSAGERIE_ROLES) as CandidateUser[];
+    res.json({ mode: "candidates", candidates });
+    return;
+  }
+  // Rôle de terrain national (ex. directeur de campagne) : couvre toutes les
+  // académies et tous les Spelcs, donc peut écrire à l'admin général et à
+  // TOUS les admins académique/Spelc, sans restriction de périmètre.
+  if (NATIONAL_MESSAGERIE_ROLES.includes(user.role)) {
+    const candidates = db
+      .prepare(`SELECT ${CANDIDATE_FIELDS} FROM users WHERE role IN ('admin_general','admin_academique','admin_spelc')`)
+      .all() as CandidateUser[];
     res.json({ mode: "candidates", candidates });
     return;
   }
@@ -172,7 +193,11 @@ router.post("/", async (req, res) => {
       : Array.isArray(spelcs)
         ? spelcs.map(String)
         : [];
-    if (requestedRoles.length === 0 || (targetAcademies.length === 0 && targetSpelcs.length === 0)) {
+    // Un rôle national (ex. directeur de campagne) se cible sans académie ni
+    // Spelc : seuls les autres rôles sélectionnés, le cas échéant, en ont
+    // besoin (voir resolveRecipientIds).
+    const hasNationalRole = requestedRoles.some((r) => NATIONAL_MESSAGERIE_ROLES.includes(r));
+    if (requestedRoles.length === 0 || (!hasNationalRole && targetAcademies.length === 0 && targetSpelcs.length === 0)) {
       res.status(400).json({ error: "Sélectionnez au moins un rôle et une académie ou un Spelc." });
       return;
     }
@@ -194,20 +219,37 @@ router.post("/", async (req, res) => {
     }
     let allowedIds: Set<number>;
     if (user.role === "admin_academique" && user.academie) {
+      const scopedRoles = MESSAGERIE_ROLES.filter((r) => !NATIONAL_MESSAGERIE_ROLES.includes(r));
       allowedIds = new Set(
         (
           db
-            .prepare(`SELECT id FROM users WHERE role IN (${MESSAGERIE_ROLES.map(() => "?").join(",")}) AND academie = ?`)
-            .all(...MESSAGERIE_ROLES, user.academie) as { id: number }[]
+            .prepare(
+              `SELECT id FROM users
+               WHERE (role IN (${scopedRoles.map(() => "?").join(",")}) AND academie = ?)
+               OR role IN (${NATIONAL_MESSAGERIE_ROLES.map(() => "?").join(",")})`
+            )
+            .all(...scopedRoles, user.academie, ...NATIONAL_MESSAGERIE_ROLES) as { id: number }[]
         ).map((r) => r.id)
       );
     } else if (user.role === "admin_spelc" && user.spelc) {
       allowedIds = new Set(
         (
-          db.prepare(`SELECT id FROM users WHERE role IN ('animateur','directeur_campagne') AND spelc = ?`).all(user.spelc) as {
-            id: number;
-          }[]
+          db
+            .prepare(
+              `SELECT id FROM users
+               WHERE (role = 'animateur' AND spelc = ?)
+               OR role IN (${NATIONAL_MESSAGERIE_ROLES.map(() => "?").join(",")})`
+            )
+            .all(user.spelc, ...NATIONAL_MESSAGERIE_ROLES) as { id: number }[]
         ).map((r) => r.id)
+      );
+    } else if (NATIONAL_MESSAGERIE_ROLES.includes(user.role)) {
+      // Rôle de terrain national : destinataires possibles = admin général +
+      // TOUS les admins académique/Spelc, sans restriction de périmètre.
+      allowedIds = new Set(
+        (db.prepare(`SELECT id FROM users WHERE role IN ('admin_general','admin_academique','admin_spelc')`).all() as { id: number }[]).map(
+          (r) => r.id
+        )
       );
     } else if (MESSAGERIE_ROLES.includes(user.role) && (user.academie || user.spelc)) {
       const scopeClause = user.academie ? "academie = ?" : "spelc = ?";

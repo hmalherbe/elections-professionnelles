@@ -17,7 +17,7 @@ import { CATEGORICAL, COLOR_NON_VOTANT, COLOR_VOTANT } from "../lib/colors";
 import { CCM_2022_ACADEMIE_MAP } from "../data/ccm2022AcademieMap";
 import { totalVotesNational2022 } from "../lib/ccm2022";
 import { parseSqliteUtc } from "../lib/date";
-import { MESSAGERIE_ROLES, NOTIFICATION_CHANNEL_LABELS, ROLE_LABELS } from "../lib/types";
+import { MESSAGERIE_ROLES, NATIONAL_MESSAGERIE_ROLES, NOTIFICATION_CHANNEL_LABELS, ROLE_LABELS } from "../lib/types";
 import type {
   AcademieNode,
   AcademieScrutin,
@@ -2352,8 +2352,14 @@ function UsersPanel() {
         email: form.email,
         password: form.password,
         role: form.role,
-        academie: form.role === "admin_academique" || MESSAGERIE_ROLES.includes(form.role) ? form.academie || undefined : undefined,
-        spelc: form.role === "admin_spelc" || MESSAGERIE_ROLES.includes(form.role) ? form.spelc || undefined : undefined,
+        academie:
+          form.role === "admin_academique" || (MESSAGERIE_ROLES.includes(form.role) && !NATIONAL_MESSAGERIE_ROLES.includes(form.role))
+            ? form.academie || undefined
+            : undefined,
+        spelc:
+          form.role === "admin_spelc" || (MESSAGERIE_ROLES.includes(form.role) && !NATIONAL_MESSAGERIE_ROLES.includes(form.role))
+            ? form.spelc || undefined
+            : undefined,
         nom: form.nom || undefined,
         prenom: form.prenom || undefined,
         mobile: form.mobile || undefined,
@@ -2438,7 +2444,8 @@ function UsersPanel() {
               </option>
             ))}
           </select>
-          {(form.role === "admin_academique" || MESSAGERIE_ROLES.includes(form.role)) && (
+          {(form.role === "admin_academique" ||
+            (MESSAGERIE_ROLES.includes(form.role) && !NATIONAL_MESSAGERIE_ROLES.includes(form.role))) && (
             <select
               className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
               value={form.academie}
@@ -2452,7 +2459,8 @@ function UsersPanel() {
               ))}
             </select>
           )}
-          {(form.role === "admin_spelc" || MESSAGERIE_ROLES.includes(form.role)) && (
+          {(form.role === "admin_spelc" ||
+            (MESSAGERIE_ROLES.includes(form.role) && !NATIONAL_MESSAGERIE_ROLES.includes(form.role))) && (
             <select
               className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
               value={form.spelc}
@@ -2466,9 +2474,14 @@ function UsersPanel() {
               ))}
             </select>
           )}
-          {MESSAGERIE_ROLES.includes(form.role) && (
+          {MESSAGERIE_ROLES.includes(form.role) && !NATIONAL_MESSAGERIE_ROLES.includes(form.role) && (
             <p className="col-span-full text-xs text-slate-400 sm:col-span-2 lg:col-span-5">
               Renseignez une académie OU un Spelc (pas forcément les deux) pour ce rôle.
+            </p>
+          )}
+          {NATIONAL_MESSAGERIE_ROLES.includes(form.role) && (
+            <p className="col-span-full text-xs text-slate-400 sm:col-span-2 lg:col-span-5">
+              Ce rôle couvre toutes les académies et tous les Spelcs : aucune académie ni Spelc à renseigner.
             </p>
           )}
           <button className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">

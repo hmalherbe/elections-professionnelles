@@ -1,5 +1,5 @@
 import { db } from "../db/index.js";
-import type { Role } from "../middleware/auth.js";
+import { NATIONAL_MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
 import { sendBrevoEmails, getBrevoApiKey } from "./brevo.js";
 import { sendSms, checkSmsProviderReady } from "./smsProvider.js";
 import { normalizeFrenchMobile } from "../lib/phone.js";
@@ -37,7 +37,20 @@ export interface RecipientSpec {
  * l'appelant selon son propre périmètre d'accès). */
 export function resolveRecipientIds(spec: RecipientSpec): number[] {
   const ids = new Set<number>(spec.userIds);
-  if (spec.roles.length > 0 && (spec.academies.length > 0 || spec.spelcs.length > 0)) {
+
+  // Rôle national (ex. directeur de campagne, voir NATIONAL_MESSAGERIE_ROLES) :
+  // n'étant rattaché à aucune académie/Spelc, le sélectionner cible TOUS ses
+  // comptes d'un coup, même si aucune académie/Spelc n'est cochée.
+  const nationalRoles = spec.roles.filter((r) => NATIONAL_MESSAGERIE_ROLES.includes(r));
+  if (nationalRoles.length > 0) {
+    const rows = db
+      .prepare(`SELECT id FROM users WHERE role IN (${nationalRoles.map(() => "?").join(",")})`)
+      .all(...nationalRoles) as { id: number }[];
+    for (const r of rows) ids.add(r.id);
+  }
+
+  const scopedRoles = spec.roles.filter((r) => !NATIONAL_MESSAGERIE_ROLES.includes(r));
+  if (scopedRoles.length > 0 && (spec.academies.length > 0 || spec.spelcs.length > 0)) {
     const roleConditions: string[] = [];
     const params: unknown[] = [];
     if (spec.academies.length > 0) {
@@ -50,9 +63,9 @@ export function resolveRecipientIds(spec: RecipientSpec): number[] {
     }
     const rows = db
       .prepare(
-        `SELECT id FROM users WHERE role IN (${spec.roles.map(() => "?").join(",")}) AND (${roleConditions.join(" OR ")})`
+        `SELECT id FROM users WHERE role IN (${scopedRoles.map(() => "?").join(",")}) AND (${roleConditions.join(" OR ")})`
       )
-      .all(...spec.roles, ...params) as { id: number }[];
+      .all(...scopedRoles, ...params) as { id: number }[];
     for (const r of rows) ids.add(r.id);
   }
   return [...ids];

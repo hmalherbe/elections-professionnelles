@@ -9,6 +9,11 @@ export type Role =
 
 export const MESSAGERIE_ROLES: Role[] = ["animateur", "referent_elections", "psa", "directeur_campagne"];
 
+/** Parmi les rôles de terrain, ceux qui couvrent toutes les académies et
+ * tous les Spelcs d'un coup, sans être rattachés à l'un ou l'autre (voir le
+ * même constant côté backend, middleware/auth.ts). */
+export const NATIONAL_MESSAGERIE_ROLES: Role[] = ["directeur_campagne"];
+
 export const ROLE_LABELS: Record<Role, string> = {
   admin_general: "Administrateur général",
   admin_academique: "Administrateur académique",

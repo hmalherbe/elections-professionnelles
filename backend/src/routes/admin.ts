@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import multer from "multer";
 import { db } from "../db/index.js";
-import { requireAuth, requireRole, MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
+import { requireAuth, requireRole, MESSAGERIE_ROLES, NATIONAL_MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
 import {
   loadAcademieScrutinsWorkbook,
   loadDepartementsWorkbook,
@@ -62,7 +62,7 @@ router.post("/users", (req, res) => {
     res.status(400).json({ error: "Un Spelc est requis pour un admin Spelc." });
     return;
   }
-  if (MESSAGERIE_ROLES.includes(role) && !academie && !spelc) {
+  if (MESSAGERIE_ROLES.includes(role) && !NATIONAL_MESSAGERIE_ROLES.includes(role) && !academie && !spelc) {
     res.status(400).json({ error: "Une académie ou un Spelc est requis pour ce rôle." });
     return;
   }
@@ -70,6 +70,10 @@ router.post("/users", (req, res) => {
     res.status(400).json({ error: "Canal de notification invalide." });
     return;
   }
+  // Rôle national (ex. directeur de campagne) : couvre toutes les académies
+  // et tous les Spelcs, jamais rattaché à l'un ou l'autre — une académie/un
+  // Spelc éventuellement envoyé par erreur est ignoré plutôt que stocké.
+  const isNational = NATIONAL_MESSAGERIE_ROLES.includes(role);
   try {
     const info = db
       .prepare(
@@ -79,8 +83,8 @@ router.post("/users", (req, res) => {
         String(email).toLowerCase().trim(),
         bcrypt.hashSync(String(password), 10),
         role,
-        academie ?? null,
-        spelc ?? null,
+        isNational ? null : (academie ?? null),
+        isNational ? null : (spelc ?? null),
         nom ?? null,
         prenom ?? null,
         mobile ? String(mobile).trim() : null,

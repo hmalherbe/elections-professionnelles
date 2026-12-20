@@ -13,8 +13,18 @@ export type Role =
 
 /** Rôles "terrain" du Centre de messagerie (services/messages.ts) — chacun
  * rattaché à une académie OU un Spelc (comme admin_academique/admin_spelc),
- * au choix de l'admin qui crée le compte. */
+ * au choix de l'admin qui crée le compte... sauf les rôles "nationaux"
+ * ci-dessous (NATIONAL_MESSAGERIE_ROLES), qui n'en ont besoin d'aucun. */
 export const MESSAGERIE_ROLES: Role[] = ["animateur", "referent_elections", "psa", "directeur_campagne"];
+
+/** Parmi les rôles de terrain, ceux qui couvrent TOUTES les académies et
+ * tous les Spelcs d'un coup (demande du 2026-12-20) plutôt que d'être
+ * rattachés à une académie/un Spelc précis — ni l'un ni l'autre n'est
+ * demandé ou stocké à la création de ces comptes, et ils sont de facto
+ * destinataires/émetteurs potentiels de tout message ciblant ce rôle,
+ * quelle que soit l'académie/le Spelc sélectionné (voir services/messages.ts
+ * et routes/messages.ts). */
+export const NATIONAL_MESSAGERIE_ROLES: Role[] = ["directeur_campagne"];
 
 export interface AuthUser {
   id: number;
