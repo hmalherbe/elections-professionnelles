@@ -188,26 +188,33 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
   const nbAdherents = (adherents ?? []).filter((a) => a.categorie === "adherent").length;
   const nbSympathisants = (adherents ?? []).filter((a) => a.categorie === "sympathisant").length;
 
-  async function upload(file: File) {
+  async function upload(file: File, categorie: AdherentCategorie) {
     const fd = new FormData();
     fd.append("file", file);
-    const res = await api.upload<{ count: number; countAdherents: number; countSympathisants: number }>(
-      "/adherents/upload",
-      fd
-    );
+    fd.append("categorie", categorie);
+    const res = await api.upload<{ count: number }>("/adherents/upload", fd);
     refresh();
-    return `${res.count} importé(s) : ${res.countAdherents} adhérent(s), ${res.countSympathisants} sympathisant(s).`;
+    return `${res.count} ${CATEGORIE_LABELS[categorie].toLowerCase()}(s) importé(s).`;
   }
 
   return (
     <div className="space-y-4">
-      <FileUploadCard
-        title="Import des adhérents et sympathisants"
-        subtitle="Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace entièrement la liste précédente (adhérents et sympathisants confondus) pour ce Spelc. La colonne « Catégorie » distingue les deux (valeurs reconnues : « Adhérent » ou « Sympathisant », insensible à la casse ; absente ou autre valeur → Adhérent par défaut). Le nom de naissance et le responsable sont facultatifs : le premier sert au rapprochement approximatif si le nom actuel ne suffit pas à retrouver la personne dans les émargements (ex. nom d'épouse), le second permet d'attribuer un responsable local du suivi, utilisable comme filtre dans l'onglet Scrutins."
-        expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Catégorie", "Nom de naissance", "Responsable"]}
-        accept=".csv,.xlsx"
-        onUpload={upload}
-      />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FileUploadCard
+          title="Import des adhérents"
+          subtitle="Fichier CSV ou Excel, 1re ligne = en-têtes. Remplace entièrement la liste « adhérents » précédente pour ce Spelc (sans toucher aux sympathisants). Le nom de naissance est facultatif : il sert uniquement au rapprochement approximatif si le nom actuel ne suffit pas à retrouver la personne dans les émargements (ex. nom d'épouse). La colonne « Responsable » est facultative : elle permet d'attribuer un responsable local du suivi, utilisable comme filtre dans l'onglet Scrutins."
+          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance", "Responsable"]}
+          accept=".csv,.xlsx"
+          onUpload={(file) => upload(file, "adherent")}
+        />
+        <FileUploadCard
+          title="Import des sympathisants"
+          subtitle="Même format que l'import des adhérents. Liste distincte : remplace uniquement la liste « sympathisants » précédente pour ce Spelc, sans toucher aux adhérents. Permet de cibler les relances séparément (onglet Relances adhérents)."
+          expectedColumns={["Nom", "Prénom", "Mail", "Numéro de mobile", "Nom de naissance", "Responsable"]}
+          accept=".csv,.xlsx"
+          onUpload={(file) => upload(file, "sympathisant")}
+        />
+      </div>
       {error && <p className="text-sm text-red-600">Erreur lors du chargement des adhérents : {error}</p>}
       <Card title="Adhérents et sympathisants" subtitle={`${nbAdherents} adhérent(s) · ${nbSympathisants} sympathisant(s)`}>
         <div className="mb-3 flex flex-wrap items-end gap-3">

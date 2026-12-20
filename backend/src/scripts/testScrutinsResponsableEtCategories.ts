@@ -60,20 +60,16 @@ function authHeaders(): Record<string, string> {
   return { Authorization: `Bearer ${signToken(user)}` };
 }
 
-function csvFor(rows: { nom: string; prenom: string; categorie: string; responsable?: string }[]): string {
-  return [
-    "Nom,Prenom,Catégorie,Responsable",
-    ...rows.map((r) => `${r.nom},${r.prenom},${r.categorie},${r.responsable ?? ""}`),
-  ].join("\n");
+function csvFor(rows: { nom: string; prenom: string; responsable?: string }[]): string {
+  return ["Nom,Prenom,Responsable", ...rows.map((r) => `${r.nom},${r.prenom},${r.responsable ?? ""}`)].join("\n");
 }
 
-/** Import unique (demande du 2026-12-19) : adhérents et sympathisants
- * mélangés dans un seul fichier, distingués par la colonne Catégorie. */
-async function uploadAdherents(base: string, rows: { nom: string; prenom: string; categorie: string; responsable?: string }[]) {
+async function uploadAdherents(base: string, categorie: string, rows: { nom: string; prenom: string; responsable?: string }[]) {
   const form = new FormData();
   form.append("file", new Blob([csvFor(rows)], { type: "text/csv" }), "liste.csv");
+  form.append("categorie", categorie);
   const res = await fetch(`${base}/api/adherents/upload`, { method: "POST", headers: authHeaders(), body: form });
-  return { status: res.status, body: (await res.json()) as { count: number; countAdherents: number; countSympathisants: number } };
+  return { status: res.status, body: (await res.json()) as { count: number } };
 }
 
 function insertAcademiqueImport(): number {
@@ -117,18 +113,18 @@ async function run() {
   const base = `http://127.0.0.1:${address.port}`;
 
   try {
-    // --- Seed : import unique, 2 adhérents + 2 sympathisants, responsables variés --
-    const up1 = await uploadAdherents(base, [
-      { nom: "Durand", prenom: "Alice", categorie: "Adherent", responsable: "Resp1" },
-      { nom: "Martin", prenom: "Bruno", categorie: "Adherent", responsable: "Resp2" },
-      { nom: "Petit", prenom: "Chloe", categorie: "Sympathisant", responsable: "Resp1" },
-      { nom: "Leroy", prenom: "David", categorie: "Sympathisant" }, // pas de responsable
+    // --- Seed : 2 adhérents + 2 sympathisants, responsables variés -----
+    const up1 = await uploadAdherents(base, "adherent", [
+      { nom: "Durand", prenom: "Alice", responsable: "Resp1" },
+      { nom: "Martin", prenom: "Bruno", responsable: "Resp2" },
     ]);
-    check(
-      "Upload unique (4 lignes) : 2 adhérents + 2 sympathisants, responsables lus",
-      up1.status === 201 && up1.body.count === 4 && up1.body.countAdherents === 2 && up1.body.countSympathisants === 2,
-      JSON.stringify(up1.body)
-    );
+    check("Upload adhérents (2, avec responsable)", up1.status === 201 && up1.body.count === 2);
+
+    const up2 = await uploadAdherents(base, "sympathisant", [
+      { nom: "Petit", prenom: "Chloe", responsable: "Resp1" },
+      { nom: "Leroy", prenom: "David" }, // pas de responsable
+    ]);
+    check("Upload sympathisants (2, dont 1 sans responsable)", up2.status === 201 && up2.body.count === 2);
 
     const importId = insertAcademiqueImport();
     insertEmargement(importId, "Durand", "Alice", 1);
