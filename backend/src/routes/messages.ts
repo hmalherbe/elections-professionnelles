@@ -17,6 +17,7 @@ import {
   type AttachmentInput,
 } from "../services/messages.js";
 import { saveMessageAttachment, MESSAGE_ATTACHMENTS_DIR } from "../lib/messageAttachmentStorage.js";
+import { fixUploadFilename } from "../lib/filename.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -28,12 +29,15 @@ router.use(requireAuth);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 function saveAttachments(files: Express.Multer.File[] | undefined): AttachmentInput[] {
-  return (files ?? []).map((f) => ({
-    filename: saveMessageAttachment(f.buffer, f.originalname),
-    originalName: f.originalname,
-    mimeType: f.mimetype || null,
-    sizeBytes: f.size,
-  }));
+  return (files ?? []).map((f) => {
+    const originalName = fixUploadFilename(f.originalname);
+    return {
+      filename: saveMessageAttachment(f.buffer, originalName),
+      originalName,
+      mimeType: f.mimetype || null,
+      sizeBytes: f.size,
+    };
+  });
 }
 
 /** Les champs qui ne sont plus de simples chaînes dès que la requête passe en

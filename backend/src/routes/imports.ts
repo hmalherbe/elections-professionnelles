@@ -14,6 +14,7 @@ import { parseEmargementsJson } from "../parsers/emargements.js";
 import { buildElecteursAcademiques, deleteElecteursAcademiques } from "../services/electeursAcademiques.js";
 import { loadWorkbook, rowsAsObjects } from "../lib/xlsx.js";
 import { notifyImportUpdate } from "../services/importNotifications.js";
+import { fixUploadFilename } from "../lib/filename.js";
 
 /** Ne doit jamais faire échouer un import pourtant réussi (voir
  * notifyImportUpdate) : un souci d'envoi (Brevo/SMS indisponible...) reste
@@ -42,7 +43,7 @@ router.post("/ccmmep", requireRole("admin_general"), upload.single("file"), (req
       scope: "national",
       academie: null,
       degre: null,
-      filename: req.file.originalname,
+      filename: fixUploadFilename(req.file.originalname),
       importedBy: req.user!.id,
       snapshotDate,
     });
@@ -101,7 +102,7 @@ router.post(
         scope: "academique",
         academie,
         degre: degre as "1D" | "2D",
-        filename: req.file.originalname,
+        filename: fixUploadFilename(req.file.originalname),
         importedBy: req.user!.id,
         snapshotDate,
       });

@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { requireAuth, requireRole, canAccessAcademie, canAccessSpelc, type AuthUser } from "../middleware/auth.js";
 import { spelcAcademies } from "../services/reference.js";
 import { saveDocumentUpload, deleteDocumentFile, DOCUMENTS_DIR } from "../lib/documentStorage.js";
+import { fixUploadFilename } from "../lib/filename.js";
 
 /**
  * Centre de dépôt et de partage de documents — remplace l'ancien onglet
@@ -176,17 +177,18 @@ router.post("/categories/:id/documents", upload.single("file"), (req, res) => {
     return;
   }
   const user = req.user!;
+  const originalName = fixUploadFilename(req.file.originalname);
 
   if (category.kind === "deposit") {
     if (user.role !== "admin_spelc" || !user.spelc) {
       res.status(403).json({ error: "Seul un admin Spelc peut déposer dans cette catégorie." });
       return;
     }
-    const filename = saveDocumentUpload(req.file.buffer, req.file.originalname);
+    const filename = saveDocumentUpload(req.file.buffer, originalName);
     db.prepare(
       `INSERT INTO documents (category_id, spelc, filename, original_name, mime_type, size_bytes, uploaded_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(category.id, user.spelc, filename, req.file.originalname, req.file.mimetype, req.file.size, user.id);
+    ).run(category.id, user.spelc, filename, originalName, req.file.mimetype, req.file.size, user.id);
     res.status(201).json({ ok: true });
     return;
   }
@@ -208,13 +210,13 @@ router.post("/categories/:id/documents", upload.single("file"), (req, res) => {
     res.status(400).json({ error: "Sélectionnez au moins un Spelc, ou diffusez à tous." });
     return;
   }
-  const filename = saveDocumentUpload(req.file.buffer, req.file.originalname);
+  const filename = saveDocumentUpload(req.file.buffer, originalName);
   const info = db
     .prepare(
       `INSERT INTO documents (category_id, shared_with_all, filename, original_name, mime_type, size_bytes, uploaded_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(category.id, sharedWithAll ? 1 : 0, filename, req.file.originalname, req.file.mimetype, req.file.size, user.id);
+    .run(category.id, sharedWithAll ? 1 : 0, filename, originalName, req.file.mimetype, req.file.size, user.id);
   if (!sharedWithAll) {
     const insertTarget = db.prepare("INSERT INTO document_targets (document_id, spelc) VALUES (?, ?)");
     const tx = db.transaction(() => {
