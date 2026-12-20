@@ -125,6 +125,9 @@ export interface MessageSummary {
   replyCount: number;
   unread: boolean;
   preview: string;
+  /** Nombre de pièces jointes dans tout le fil (racine + réponses) — juste
+   * de quoi afficher un indicateur (trombone) dans la liste. */
+  attachmentCount: number;
 }
 
 interface MessageSummaryRow {
@@ -140,6 +143,7 @@ interface MessageSummaryRow {
   read_at: string | null;
   last_reply_at: string | null;
   reply_count: number;
+  attachment_count: number;
 }
 
 /** Boîte de réception d'un utilisateur : fils racine dont il est l'auteur ou
@@ -157,7 +161,10 @@ export function listInbox(userId: number, categoryId: number | null): MessageSum
               u.email AS sender_email, u.nom AS sender_nom, u.prenom AS sender_prenom,
               m.created_at, mul.read_at,
               (SELECT MAX(r.created_at) FROM messages r WHERE r.parent_message_id = m.id) AS last_reply_at,
-              (SELECT COUNT(*) FROM messages r WHERE r.parent_message_id = m.id) AS reply_count
+              (SELECT COUNT(*) FROM messages r WHERE r.parent_message_id = m.id) AS reply_count,
+              (SELECT COUNT(*) FROM message_attachments ma
+                 WHERE ma.message_id = m.id OR ma.message_id IN (SELECT r.id FROM messages r WHERE r.parent_message_id = m.id)
+              ) AS attachment_count
        FROM messages m
        LEFT JOIN message_user_links mul ON mul.message_id = m.id AND mul.user_id = ?
        LEFT JOIN message_categories mc ON mc.id = m.category_id
@@ -182,7 +189,15 @@ export function listInbox(userId: number, categoryId: number | null): MessageSum
     replyCount: r.reply_count,
     unread: !r.read_at,
     preview: r.body.slice(0, 140),
+    attachmentCount: r.attachment_count,
   }));
+}
+
+export interface MessageAttachment {
+  id: number;
+  originalName: string;
+  mimeType: string | null;
+  sizeBytes: number;
 }
 
 export interface MessageDetail {
@@ -193,6 +208,7 @@ export interface MessageDetail {
   senderId: number | null;
   senderEmail: string | null;
   createdAt: string;
+  attachments: MessageAttachment[];
 }
 
 interface MessageRow {
@@ -202,6 +218,21 @@ interface MessageRow {
   category_id: number | null;
   sender_user_id: number | null;
   created_at: string;
+}
+
+interface AttachmentRow {
+  id: number;
+  original_name: string;
+  mime_type: string | null;
+  size_bytes: number;
+}
+
+function attachmentsFor(messageId: number): MessageAttachment[] {
+  return (
+    db
+      .prepare("SELECT id, original_name, mime_type, size_bytes FROM message_attachments WHERE message_id = ? ORDER BY id")
+      .all(messageId) as AttachmentRow[]
+  ).map((a) => ({ id: a.id, originalName: a.original_name, mimeType: a.mime_type, sizeBytes: a.size_bytes }));
 }
 
 function toDetail(row: MessageRow): MessageDetail {
@@ -216,6 +247,7 @@ function toDetail(row: MessageRow): MessageDetail {
     senderId: row.sender_user_id,
     senderEmail: sender?.email ?? null,
     createdAt: row.created_at,
+    attachments: attachmentsFor(row.id),
   };
 }
 
@@ -245,6 +277,47 @@ export function getThread(rootMessageId: number, userId: number): { root: Messag
   return { root: toDetail(root), replies: replies.map(toDetail) };
 }
 
+interface AccessibleAttachment {
+  filename: string;
+  originalName: string;
+}
+
+/** Pièce jointe à servir pour le téléchargement, uniquement si l'utilisateur
+ * a accès au fil du message (racine ou réponse) qui la porte — null sinon,
+ * y compris si la pièce jointe n'existe pas. */
+export function getAccessibleAttachment(attachmentId: number, userId: number): AccessibleAttachment | null {
+  const row = db
+    .prepare(
+      `SELECT ma.filename, ma.original_name, m.id AS message_id, m.parent_message_id
+       FROM message_attachments ma
+       JOIN messages m ON m.id = ma.message_id
+       WHERE ma.id = ?`
+    )
+    .get(attachmentId) as { filename: string; original_name: string; message_id: number; parent_message_id: number | null } | undefined;
+  if (!row) return null;
+  const rootMessageId = row.parent_message_id ?? row.message_id;
+  if (!canAccessThread(rootMessageId, userId)) return null;
+  return { filename: row.filename, originalName: row.original_name };
+}
+
+/** Pièce jointe déjà écrite sur disque (voir
+ * lib/messageAttachmentStorage.ts, appelé par la route AVANT ces fonctions —
+ * ce service ne connaît que le résultat, jamais le buffer brut). */
+export interface AttachmentInput {
+  filename: string;
+  originalName: string;
+  mimeType: string | null;
+  sizeBytes: number;
+}
+
+function insertAttachments(messageId: number, attachments: AttachmentInput[]): void {
+  if (attachments.length === 0) return;
+  const insert = db.prepare(
+    "INSERT INTO message_attachments (message_id, filename, original_name, mime_type, size_bytes) VALUES (?, ?, ?, ?, ?)"
+  );
+  for (const a of attachments) insert.run(messageId, a.filename, a.originalName, a.mimeType, a.sizeBytes);
+}
+
 /** Crée un nouveau fil (message racine) et notifie ses destinataires. */
 export async function createMessage(params: {
   senderId: number;
@@ -252,6 +325,7 @@ export async function createMessage(params: {
   body: string;
   categoryId: number | null;
   recipientIds: number[];
+  attachments?: AttachmentInput[];
 }): Promise<number> {
   const recipientIds = params.recipientIds.filter((id) => id !== params.senderId);
   const messageId = db
@@ -268,6 +342,7 @@ export async function createMessage(params: {
       messageId,
       params.senderId
     );
+    insertAttachments(messageId, params.attachments ?? []);
   });
   tx();
 
@@ -277,12 +352,18 @@ export async function createMessage(params: {
 
 /** Répond dans un fil existant — remet le fil "non lu" pour tous les autres
  * participants et notifie, comme pour un nouveau message. */
-export async function replyToMessage(params: { rootMessageId: number; senderId: number; body: string }): Promise<number | null> {
+export async function replyToMessage(params: {
+  rootMessageId: number;
+  senderId: number;
+  body: string;
+  attachments?: AttachmentInput[];
+}): Promise<number | null> {
   if (!canAccessThread(params.rootMessageId, params.senderId)) return null;
 
   const replyId = db
     .prepare("INSERT INTO messages (category_id, parent_message_id, subject, body, sender_user_id) VALUES (NULL, ?, NULL, ?, ?)")
     .run(params.rootMessageId, params.body, params.senderId).lastInsertRowid as number;
+  insertAttachments(replyId, params.attachments ?? []);
 
   db.prepare("UPDATE message_user_links SET read_at = NULL WHERE message_id = ? AND user_id != ?").run(
     params.rootMessageId,

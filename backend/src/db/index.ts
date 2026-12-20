@@ -362,6 +362,26 @@ export function migrate(): void {
       UNIQUE (message_id, user_id)
     );
     CREATE INDEX IF NOT EXISTS idx_message_user_links_user ON message_user_links(user_id);
+    -- Pièces jointes d'un message (racine ou réponse) — demande du
+    -- 2026-12-20. Plusieurs par message (table séparée, pas une colonne),
+    -- fichier stocké sur disque sous un nom aléatoire (voir
+    -- lib/messageAttachmentStorage.ts, même principe que les documents
+    -- déposés dans documentStorage.ts) : seuls le nom d'origine et le type
+    -- sont conservés ici pour l'affichage/le téléchargement. ON DELETE
+    -- CASCADE : supprimer un message (ex. cascade depuis messages.parent_
+    -- message_id) supprime ses lignes de pièces jointes, mais PAS le fichier
+    -- sur disque (jamais supprimé automatiquement, les messages ne le sont
+    -- pas non plus aujourd'hui).
+    CREATE TABLE IF NOT EXISTS message_attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      filename TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      mime_type TEXT,
+      size_bytes INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_message_attachments_message ON message_attachments(message_id);
   `);
   dropCommunicationsTables();
   backfillSenderMessageLinks();

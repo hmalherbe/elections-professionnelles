@@ -17,6 +17,51 @@ function senderLabel(m: { senderEmail: string | null; senderNom?: string | null;
   return m.senderEmail ?? "Expéditeur inconnu";
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+const MAX_ATTACHMENTS = 5;
+
+/** Sélecteur de pièces jointes (0 à 5 fichiers, 10 Mo chacun — mêmes limites
+ * que le serveur, voir routes/messages.ts) utilisé par le formulaire de
+ * nouveau message et par la réponse dans un fil. */
+function AttachmentPicker({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  function addFiles(selected: FileList | null) {
+    if (!selected) return;
+    const next = [...files, ...Array.from(selected)].slice(0, MAX_ATTACHMENTS);
+    onChange(next);
+  }
+  function remove(index: number) {
+    onChange(files.filter((_, i) => i !== index));
+  }
+  return (
+    <div className="space-y-1">
+      {files.length < MAX_ATTACHMENTS && (
+        <label className="inline-block cursor-pointer rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">
+          Joindre un fichier…
+          <input type="file" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
+        </label>
+      )}
+      {files.length > 0 && (
+        <ul className="space-y-1">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${f.size}-${i}`} className="flex items-center gap-2 rounded bg-slate-50 px-2 py-1 text-xs text-slate-600">
+              <span className="truncate">{f.name}</span>
+              <span className="text-slate-400">({formatFileSize(f.size)})</span>
+              <button type="button" onClick={() => remove(i)} className="ml-auto text-red-600 hover:underline">
+                Retirer
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Gestion des catégories (admin général uniquement) — liste "plate", pas de
  * hiérarchie, voir message_categories en base. */
 function CategoriesManager({ categories, onChange }: { categories: MessageCategory[]; onChange: () => void }) {
@@ -120,6 +165,7 @@ function ComposeForm({
   const [allSpelcs, setAllSpelcs] = useState(false);
   const [spelcs, setSpelcs] = useState<Set<string>>(new Set());
   const [recipientIds, setRecipientIds] = useState<Set<number>>(new Set());
+  const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -138,21 +184,21 @@ function ComposeForm({
     setSending(true);
     setError(null);
     try {
-      const payload: Record<string, unknown> = {
-        subject: subject.trim() || undefined,
-        body: body.trim(),
-        categoryId: categoryId ? Number(categoryId) : undefined,
-      };
+      const fd = new FormData();
+      if (subject.trim()) fd.append("subject", subject.trim());
+      fd.append("body", body.trim());
+      if (categoryId) fd.append("categoryId", categoryId);
       if (options.mode === "broadcast") {
-        payload.roles = [...roles];
-        payload.allAcademies = allAcademies;
-        payload.academies = allAcademies ? [] : [...academies];
-        payload.allSpelcs = allSpelcs;
-        payload.spelcs = allSpelcs ? [] : [...spelcs];
+        fd.append("roles", JSON.stringify([...roles]));
+        fd.append("allAcademies", String(allAcademies));
+        fd.append("academies", JSON.stringify(allAcademies ? [] : [...academies]));
+        fd.append("allSpelcs", String(allSpelcs));
+        fd.append("spelcs", JSON.stringify(allSpelcs ? [] : [...spelcs]));
       } else {
-        payload.recipientIds = [...recipientIds];
+        fd.append("recipientIds", JSON.stringify([...recipientIds]));
       }
-      await api.post("/messages", payload);
+      for (const f of files) fd.append("files", f);
+      await api.upload("/messages", fd);
       onSent();
     } catch (err) {
       setError((err as Error).message);
@@ -285,6 +331,13 @@ function ComposeForm({
           />
         </div>
 
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            Pièces jointes (optionnel, {MAX_ATTACHMENTS} maximum, 10 Mo chacune)
+          </label>
+          <AttachmentPicker files={files} onChange={setFiles} />
+        </div>
+
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <div className="flex gap-2">
@@ -312,6 +365,7 @@ function ComposeForm({
 function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: () => void }) {
   const [thread, setThread] = useState<MessageThread | null>(null);
   const [replyBody, setReplyBody] = useState("");
+  const [replyFiles, setReplyFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -325,6 +379,7 @@ function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: ()
   useEffect(() => {
     setThread(null);
     setReplyBody("");
+    setReplyFiles([]);
     setError(null);
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -335,8 +390,12 @@ function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: ()
     setSending(true);
     setError(null);
     try {
-      await api.post(`/messages/${messageId}/reply`, { body: replyBody.trim() });
+      const fd = new FormData();
+      fd.append("body", replyBody.trim());
+      for (const f of replyFiles) fd.append("files", f);
+      await api.upload(`/messages/${messageId}/reply`, fd);
       setReplyBody("");
+      setReplyFiles([]);
       refresh();
       onReplied();
     } catch (err) {
@@ -344,6 +403,10 @@ function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: ()
     } finally {
       setSending(false);
     }
+  }
+
+  async function downloadAttachment(attachmentId: number, originalName: string) {
+    await api.download(`/messages/attachments/${attachmentId}/download`, originalName);
   }
 
   if (!thread) return <Card title="…">{error ? <p className="text-sm text-red-600">{error}</p> : <p className="text-sm text-slate-400">Chargement…</p>}</Card>;
@@ -359,6 +422,21 @@ function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: ()
               <span className="font-medium text-slate-700">{m.senderEmail ?? "Expéditeur inconnu"}</span> · {formatDate(m.createdAt)}
             </p>
             <p className="mt-1 whitespace-pre-line text-sm text-slate-800">{m.body}</p>
+            {m.attachments.length > 0 && (
+              <ul className="mt-2 space-y-1">
+                {m.attachments.map((a) => (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      onClick={() => downloadAttachment(a.id, a.originalName)}
+                      className="flex items-center gap-1 text-xs text-emerald-700 hover:underline"
+                    >
+                      📎 {a.originalName} <span className="text-slate-400">({formatFileSize(a.sizeBytes)})</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         ))}
       </div>
@@ -370,6 +448,7 @@ function ThreadView({ messageId, onReplied }: { messageId: number; onReplied: ()
           rows={3}
           className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
         />
+        <AttachmentPicker files={replyFiles} onChange={setReplyFiles} />
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
           type="button"
@@ -465,6 +544,7 @@ export function MessagerieCenter() {
                   }`}
                 >
                   <p className={`truncate ${m.unread ? "font-semibold text-slate-900" : "text-slate-700"}`}>
+                    {m.attachmentCount > 0 ? "📎 " : ""}
                     {m.subject || "(sans objet)"}
                   </p>
                   <p className="truncate text-xs text-slate-500">

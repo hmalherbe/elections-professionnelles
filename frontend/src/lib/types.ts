@@ -258,6 +258,14 @@ export interface MessageSummary {
   replyCount: number;
   unread: boolean;
   preview: string;
+  attachmentCount: number;
+}
+
+export interface MessageAttachment {
+  id: number;
+  originalName: string;
+  mimeType: string | null;
+  sizeBytes: number;
 }
 
 export interface MessageDetail {
@@ -268,6 +276,7 @@ export interface MessageDetail {
   senderId: number | null;
   senderEmail: string | null;
   createdAt: string;
+  attachments: MessageAttachment[];
 }
 
 export interface MessageThread {

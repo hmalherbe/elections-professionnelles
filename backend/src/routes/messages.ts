@@ -1,4 +1,6 @@
 import { Router } from "express";
+import multer from "multer";
+import path from "node:path";
 import { db } from "../db/index.js";
 import { requireAuth, requireRole, MESSAGERIE_ROLES, NATIONAL_MESSAGERIE_ROLES, type Role } from "../middleware/auth.js";
 import {
@@ -11,10 +13,42 @@ import {
   createCategory,
   renameCategory,
   deleteCategory,
+  getAccessibleAttachment,
+  type AttachmentInput,
 } from "../services/messages.js";
+import { saveMessageAttachment, MESSAGE_ATTACHMENTS_DIR } from "../lib/messageAttachmentStorage.js";
 
 const router = Router();
 router.use(requireAuth);
+
+// 10 Mo/fichier, 5 fichiers max par message — plus restrictif que le Centre
+// de dépôt de documents (25 Mo) : une pièce jointe de message part aussi en
+// pièce jointe des notifications e-mail (voir notifyRecipients), pas besoin
+// d'autoriser des fichiers aussi volumineux ici.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+function saveAttachments(files: Express.Multer.File[] | undefined): AttachmentInput[] {
+  return (files ?? []).map((f) => ({
+    filename: saveMessageAttachment(f.buffer, f.originalname),
+    originalName: f.originalname,
+    mimeType: f.mimetype || null,
+    sizeBytes: f.size,
+  }));
+}
+
+/** Les champs qui ne sont plus de simples chaînes dès que la requête passe en
+ * multipart/form-data (nécessaire pour envoyer des fichiers) : le client les
+ * sérialise en JSON, à reconstruire ici. */
+function parseJsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 router.get("/categories", (_req, res) => {
   res.json({ categories: listCategories() });
@@ -145,6 +179,17 @@ router.get("/", (req, res) => {
   res.json({ messages: listInbox(req.user!.id, categoryId) });
 });
 
+/** Téléchargement d'une pièce jointe — accès vérifié contre le fil complet
+ * (racine ou réponse) qui la porte, pas seulement le message qui la liste. */
+router.get("/attachments/:id/download", (req, res) => {
+  const attachment = getAccessibleAttachment(Number(req.params.id), req.user!.id);
+  if (!attachment) {
+    res.status(404).json({ error: "Pièce jointe introuvable ou non accessible." });
+    return;
+  }
+  res.download(path.join(MESSAGE_ATTACHMENTS_DIR, attachment.filename), attachment.originalName);
+});
+
 router.get("/:id", (req, res) => {
   const thread = getThread(Number(req.params.id), req.user!.id);
   if (!thread) {
@@ -154,13 +199,18 @@ router.get("/:id", (req, res) => {
   res.json(thread);
 });
 
-router.post("/:id/reply", async (req, res) => {
+router.post("/:id/reply", upload.array("files", 5), async (req, res) => {
   const { body } = req.body ?? {};
   if (typeof body !== "string" || !body.trim()) {
     res.status(400).json({ error: "Le message est requis." });
     return;
   }
-  const replyId = await replyToMessage({ rootMessageId: Number(req.params.id), senderId: req.user!.id, body: body.trim() });
+  const replyId = await replyToMessage({
+    rootMessageId: Number(req.params.id),
+    senderId: req.user!.id,
+    body: body.trim(),
+    attachments: saveAttachments(req.files as Express.Multer.File[] | undefined),
+  });
   if (replyId === null) {
     res.status(404).json({ error: "Fil introuvable ou non accessible." });
     return;
@@ -168,9 +218,19 @@ router.post("/:id/reply", async (req, res) => {
   res.status(201).json({ id: replyId });
 });
 
-router.post("/", async (req, res) => {
+router.post("/", upload.array("files", 5), async (req, res) => {
   const user = req.user!;
-  const { subject, body, categoryId, roles, academies, allAcademies, spelcs, allSpelcs, recipientIds } = req.body ?? {};
+  const raw = req.body ?? {};
+  const { subject, body, categoryId } = raw;
+  // multipart/form-data (nécessaire pour les pièces jointes) ne transporte
+  // que des chaînes : les champs qui sont des tableaux/booléens côté client
+  // arrivent ici en JSON sérialisé, à reconstruire (voir parseJsonArray).
+  const roles = parseJsonArray(raw.roles);
+  const academies = parseJsonArray(raw.academies);
+  const allAcademies = raw.allAcademies === "true" || raw.allAcademies === true;
+  const spelcs = parseJsonArray(raw.spelcs);
+  const allSpelcs = raw.allSpelcs === "true" || raw.allSpelcs === true;
+  const recipientIds = parseJsonArray(raw.recipientIds);
   if (typeof body !== "string" || !body.trim()) {
     res.status(400).json({ error: "Le message est requis." });
     return;
@@ -178,7 +238,7 @@ router.post("/", async (req, res) => {
 
   let ids: number[] = [];
   if (user.role === "admin_general") {
-    const requestedRoles: Role[] = Array.isArray(roles) ? roles : [];
+    const requestedRoles = roles as Role[];
     const allowedRoles: Role[] = ["admin_academique", "admin_spelc", ...MESSAGERIE_ROLES];
     if (requestedRoles.some((r) => !allowedRoles.includes(r))) {
       res.status(400).json({ error: "Rôle de destinataire invalide." });
@@ -281,6 +341,7 @@ router.post("/", async (req, res) => {
     body: body.trim(),
     categoryId: categoryId ? Number(categoryId) : null,
     recipientIds: ids,
+    attachments: saveAttachments(req.files as Express.Multer.File[] | undefined),
   });
   res.status(201).json({ id: messageId });
 });
