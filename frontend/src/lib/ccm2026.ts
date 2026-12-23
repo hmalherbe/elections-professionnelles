@@ -53,7 +53,7 @@ export const OS_LABELS_2026: Record<string, string> = {
   SNALC: "SNALC",
   STC: "STC Education",
   "LAB-SLB": "LAB-SLB (liste commune)",
-  Autres: "Autres / liste commune non affectée",
+  Autres: "Autres (non affectée)",
 };
 
 // 4 couleurs reprises telles quelles de la palette validée CCM 2022 (lib/ccm2022.ts) —
