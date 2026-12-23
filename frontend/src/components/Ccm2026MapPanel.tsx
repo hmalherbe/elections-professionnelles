@@ -100,6 +100,22 @@ export function Ccm2026MapPanel() {
   const voteTotalsByOs = totalsByOs("votes");
   const seatTotalsByOs = totalsByOs("sieges");
 
+  // 1er et 2nd degré réunis (demande du 2026-12-23) : somme des deux degrés,
+  // peu importe le bouton "1er degré/2nd degré" au-dessus (qui ne filtre que
+  // le tableau et les 2 anneaux par degré ci-dessus).
+  function combinedTotalsByOs(m: Metric): Record<string, number> {
+    const result: Record<string, number> = {};
+    for (const os of ALL_OS_2026) {
+      result[os] = allAcademieEntries.reduce(
+        (sum, { academie }) => sum + (valueFor(academie["1D"], os, m) ?? 0) + (valueFor(academie["2D"], os, m) ?? 0),
+        0
+      );
+    }
+    return result;
+  }
+  const voteTotalsByOsCombined = combinedTotalsByOs("votes");
+  const seatTotalsByOsCombined = combinedTotalsByOs("sieges");
+
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -380,6 +396,20 @@ export function Ccm2026MapPanel() {
         <OsDonutCard
           title={`Répartition des sièges — ${degre === "1D" ? "1er degré" : "2nd degré"}`}
           valuesByOs={seatTotalsByOs}
+          unitLabel="sièges"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <OsDonutCard
+          title="Répartition des voix — 1er et 2nd degré réunis"
+          valuesByOs={voteTotalsByOsCombined}
+          formatValue={formatVotes2026}
+          unitLabel="voix"
+        />
+        <OsDonutCard
+          title="Répartition des sièges — 1er et 2nd degré réunis"
+          valuesByOs={seatTotalsByOsCombined}
           unitLabel="sièges"
         />
       </div>
