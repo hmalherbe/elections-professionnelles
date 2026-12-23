@@ -2,8 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import { CCM_2022_ACADEMIE_MAP, type CcmOsEntry } from "../data/ccm2022AcademieMap";
 import { CCM_2022_DEPARTEMENTS } from "../data/ccm2022Breakdowns";
 import { CCM_2022_DEPARTEMENT_GEO } from "../data/ccm2022DepartementGeo";
+import { CCMMEP_2022_NATIONAL } from "../data/ccmmep2022Results";
 import { api } from "../lib/api";
-import { OS_COLORS, OS_LABELS, TABLE_OS, formatVotes, leaderInfo, siegesFor, votesFor } from "../lib/ccm2022";
+import {
+  CCMMEP_OS_2022,
+  CCMMEP_OS_COLORS_2022,
+  CCMMEP_OS_LABELS_2022,
+  OS_COLORS,
+  OS_LABELS,
+  TABLE_OS,
+  formatVotes,
+  leaderInfo,
+  siegesFor,
+  votesFor,
+} from "../lib/ccm2022";
 import { mergePolygonPaths } from "../lib/mergePolygons";
 import { Card } from "./Card";
 import { OsDonutCard } from "./OsDonutCard";
@@ -605,11 +617,73 @@ export function Ccm2022MapPanel() {
         </div>
       </Card>
 
+      <Card
+        title="Résultats nationaux — CCMMEP"
+        subtitle="Comité consultatif ministériel des maîtres de l'enseignement privé : élection unique au niveau national, distincte des académies (jamais agrégée avec elles)."
+      >
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-400">
+              <th className="py-1.5 pr-4 font-medium">Organisation</th>
+              <th className="py-1.5 px-3 text-right font-medium">Voix</th>
+              <th className="py-1.5 pl-3 text-right font-medium">Sièges</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CCMMEP_2022_NATIONAL.entries.map((e) => (
+              <tr key={e.os} className="border-b border-slate-100 last:border-0">
+                <td className="flex items-center gap-2 py-1.5 pr-4">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: CCMMEP_OS_COLORS_2022[e.os] }} />
+                  {CCMMEP_OS_LABELS_2022[e.os] ?? e.os}
+                </td>
+                <td className="px-3 py-1.5 text-right tabular-nums text-slate-500">{formatVotes(e.votes)}</td>
+                <td className="py-1.5 pl-3 text-right tabular-nums font-semibold">{e.sieges}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-200 font-semibold text-slate-800">
+              <td className="py-1.5 pr-4">Total</td>
+              <td className="px-3 py-1.5 text-right tabular-nums">
+                {formatVotes(CCMMEP_2022_NATIONAL.entries.reduce((s, e) => s + e.votes, 0))}
+              </td>
+              <td className="py-1.5 pl-3 text-right tabular-nums">
+                {CCMMEP_2022_NATIONAL.entries.reduce((s, e) => s + e.sieges, 0)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+        <p className="mt-2 text-xs text-slate-400">
+          PV officiel signé — 141 749 inscrits, 46 627 votants (32,89 % de participation), 45 618 suffrages exprimés.
+        </p>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <OsDonutCard
+          osCodes={CCMMEP_OS_2022}
+          colors={CCMMEP_OS_COLORS_2022}
+          labels={CCMMEP_OS_LABELS_2022}
+          title="Répartition des voix — CCMMEP"
+          valuesByOs={Object.fromEntries(CCMMEP_2022_NATIONAL.entries.map((e) => [e.os, e.votes]))}
+          formatValue={formatVotes}
+          unitLabel="voix"
+        />
+        <OsDonutCard
+          osCodes={CCMMEP_OS_2022}
+          colors={CCMMEP_OS_COLORS_2022}
+          labels={CCMMEP_OS_LABELS_2022}
+          title="Répartition des sièges — CCMMEP"
+          valuesByOs={Object.fromEntries(CCMMEP_2022_NATIONAL.entries.map((e) => [e.os, e.sieges]))}
+          unitLabel="sièges"
+        />
+      </div>
+
       <p className="text-xs text-slate-400">
         Source&nbsp;: résultats CCM 2022, onglets « Ventilation 1D » et « Ventilation 2D » du fichier de
-        dépouillement transmis par l'administrateur général. Les sièges par organisation sont agrégés sur l'ensemble
-        des scrutins/collèges de chaque académie. Fond de carte reconstitué par union des contours départementaux
-        officiels (académies post-réforme 2020), projection équirectangulaire simplifiée à vocation illustrative.
+        dépouillement transmis par l'administrateur général (et onglet « Résultats CCMMEP » pour le tableau national
+        ci-dessus). Les sièges par organisation sont agrégés sur l'ensemble des scrutins/collèges de chaque académie.
+        Fond de carte reconstitué par union des contours départementaux officiels (académies post-réforme 2020),
+        projection équirectangulaire simplifiée à vocation illustrative.
       </p>
     </div>
   );
