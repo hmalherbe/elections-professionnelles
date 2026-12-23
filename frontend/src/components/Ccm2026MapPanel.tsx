@@ -486,6 +486,20 @@ export function Ccm2026MapPanel() {
         <p className="mt-2 text-xs text-slate-400">{PROVENANCE_LABELS[CCM_2026_NATIONAL.provenance]}</p>
       </Card>
 
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <OsDonutCard
+          title="Répartition des voix — CCMMEP"
+          valuesByOs={Object.fromEntries(CCM_2026_NATIONAL.entries.map((e) => [e.os, e.votes ?? 0]))}
+          formatValue={formatVotes2026}
+          unitLabel="voix"
+        />
+        <OsDonutCard
+          title="Répartition des sièges — CCMMEP"
+          valuesByOs={Object.fromEntries(CCM_2026_NATIONAL.entries.map((e) => [e.os, e.sieges]))}
+          unitLabel="sièges"
+        />
+      </div>
+
       <p className="text-xs text-slate-400">
         Source : procès-verbaux de résultats des élections professionnelles 2026 (commissions consultatives mixtes
         académiques/interdépartementales et CCMMEP), transmis par l'administrateur général. Fond de carte identique à
