@@ -1,30 +1,6 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card } from "./Card";
-import { OS_COLORS_2026, OS_LABELS_2026 } from "../lib/ccm2026";
-
-/**
- * Ordre d'affichage des 12 organisations SPÉCIFIQUE à ce donut (différent de
- * ALL_OS_2026, qui reste l'ordre de référence des tableaux) : la palette
- * OS_COLORS_2026 compte 3 teintes à faible chroma (STC, LAB-SLB, Autres) qui
- * échouent au test de séparation CVD si elles se retrouvent voisines dans un
- * camembert (vérifié avec le validateur du skill dataviz) — cet ordre les
- * espace pour qu'aucune paire de parts adjacentes ne tombe sous le seuil de
- * vision normale (voir skill dataviz, étape 3 : validate_palette.js).
- */
-const PIE_SLICE_ORDER = [
-  "CFDT",
-  "SNEC-CFTC",
-  "SPELC",
-  "SNALC",
-  "SYNEP-CFE-CGC",
-  "STC",
-  "CGT",
-  "LAB-SLB",
-  "SUNDEP",
-  "Autres",
-  "SNEP-UNSA",
-  "FNEC FP-FO",
-] as const;
+import { ALL_OS_2026, OS_COLORS_2026, OS_LABELS_2026 } from "../lib/ccm2026";
 
 export function OsDonutCard({
   title,
@@ -39,9 +15,16 @@ export function OsDonutCard({
   /** Ex. "voix" / "sièges", utilisé dans le sous-titre. */
   unitLabel: string;
 }) {
-  const data = PIE_SLICE_ORDER.map((os) => ({ os, name: OS_LABELS_2026[os] ?? os, value: valuesByOs[os] ?? 0 })).filter(
-    (d) => d.value > 0
-  );
+  // Triées par ordre décroissant (plus grosse part en premier), légende et
+  // parts du donut dans le même ordre — l'ordre dépendant des valeurs
+  // (donc des données), deux parts de teintes proches (voir OS_COLORS_2026,
+  // 3 teintes à faible chroma) peuvent s'y retrouver voisines : la légende
+  // par nom et le liseré blanc entre chaque part (voir Cell plus bas)
+  // servent d'encodage secondaire (skill dataviz) pour rester lisible même
+  // dans ce cas.
+  const data = ALL_OS_2026.map((os) => ({ os, name: OS_LABELS_2026[os] ?? os, value: valuesByOs[os] ?? 0 }))
+    .filter((d) => d.value > 0)
+    .sort((a, b) => b.value - a.value);
   const total = data.reduce((sum, d) => sum + d.value, 0);
 
   return (
