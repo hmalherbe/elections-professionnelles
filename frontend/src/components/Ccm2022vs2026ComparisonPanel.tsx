@@ -168,13 +168,19 @@ function DeltaBarChart({
           {known.map((r) => {
             const pct = (Math.abs(r.delta) / maxAbs) * 50;
             const gain = r.delta > 0;
+            const unitLabel = metric === "votes" ? "voix" : "sièges";
+            const v26 = r.v22 + r.delta; // évite un cast : déjà non-null dans `known` (voir withKnownDelta)
+            const tooltip = `${r.label} — ${unitLabel} : 2022 = ${formatMetric(metric, r.v22)} · 2026 = ${formatMetric(
+              metric,
+              v26
+            )} (${gain ? "+" : "\u2212"}${formatMetric(metric, Math.abs(r.delta))})`;
             return (
-              <li key={r.code} className="flex items-center gap-2 text-xs">
-                <span className="flex w-40 shrink-0 items-center gap-1.5 truncate text-slate-600" title={r.label}>
+              <li key={r.code} className="flex items-center gap-2 text-xs" title={tooltip}>
+                <span className="flex w-40 shrink-0 items-center gap-1.5 truncate text-slate-600">
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: r.color }} />
                   {r.label}
                 </span>
-                <div className="relative h-4 min-w-0 flex-1">
+                <div className="relative h-4 min-w-0 flex-1 cursor-default">
                   <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-slate-300" />
                   {gain ? (
                     <div className="absolute inset-y-0 left-1/2 rounded-r bg-emerald-500" style={{ width: `${pct}%` }} />
