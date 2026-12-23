@@ -62,8 +62,8 @@ export const OS_LABELS_2026: Record<string, string> = {
 // Les autres organisations n'apparaissent qu'en tableau (texte = identité
 // principale, couleur = appoint) et reprennent une palette qualitative étendue.
 export const OS_COLORS_2026: Record<string, string> = {
-  CFDT: "#2261dd",
-  SPELC: "#009476",
+  CFDT: "#009476",
+  SPELC: "#2261dd",
   "SNEC-CFTC": "#cd5800",
   CGT: "#a2008f",
   SUNDEP: "#6a4ce2",

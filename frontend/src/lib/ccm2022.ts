@@ -13,10 +13,10 @@ export const OS_LABELS: Record<string, string> = {
 // générale de l'appli (lib/colors.ts, prévue pour des séries adjacentes) peut
 // garantir.
 export const OS_COLORS: Record<string, string> = {
-  CFDT: "#2261dd",
+  CFDT: "#009476",
   CFTC: "#cd5800",
   CGT: "#a2008f",
-  SPELC: "#009476",
+  SPELC: "#2261dd",
   Autres: "#8a9088",
 };
 
@@ -61,8 +61,8 @@ export const CCMMEP_OS_LABELS_2022: Record<string, string> = {
 };
 
 export const CCMMEP_OS_COLORS_2022: Record<string, string> = {
-  CFDT: "#2261dd",
-  SPELC: "#009476",
+  CFDT: "#009476",
+  SPELC: "#2261dd",
   CFTC: "#cd5800",
   CGT: "#a2008f",
   SUNDEP: "#6a4ce2",
