@@ -4,6 +4,7 @@ import { CamembertCard } from "../components/CamembertCard";
 import { Card } from "../components/Card";
 import { Ccm2022MapPanel } from "../components/Ccm2022MapPanel";
 import { Ccm2026MapPanel } from "../components/Ccm2026MapPanel";
+import { Ccm2022vs2026ComparisonPanel } from "../components/Ccm2022vs2026ComparisonPanel";
 import { MessagerieCenter } from "../components/MessagerieCenter";
 import { CourbeCard } from "../components/CourbeCard";
 import { DocumentCenter } from "../components/DocumentCenter";
@@ -37,6 +38,7 @@ const TABS = [
   "Vue nationale",
   "Résultats CCM 2022",
   "Résultats CCM 2026",
+  "Comparaison 2022-2026",
   "Scrutins",
   "Imports",
   "Electeurs académiques",
@@ -75,6 +77,7 @@ export function AdminGeneralDashboard() {
       {tab === "Vue nationale" && <VueNationale />}
       {tab === "Résultats CCM 2022" && <Ccm2022MapPanel />}
       {tab === "Résultats CCM 2026" && <Ccm2026MapPanel />}
+      {tab === "Comparaison 2022-2026" && <Ccm2022vs2026ComparisonPanel />}
       {tab === "Scrutins" && <ScrutinsTab scope="national" />}
       {tab === "Imports" && <ImportsPanel />}
       {tab === "Electeurs académiques" && <ElecteursAcademiquesPanel />}
