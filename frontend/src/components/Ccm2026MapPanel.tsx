@@ -290,19 +290,19 @@ export function Ccm2026MapPanel() {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-400">
-                <th className="py-1.5 pr-4 font-medium">Académie</th>
+              <tr className="border-b border-slate-200 text-left text-[11px] uppercase text-slate-400">
+                <th className="py-1.5 pr-2 font-medium">Académie</th>
                 {ALL_OS_2026.map((os) => (
-                  <th key={os} className="px-3 py-1.5 text-right font-medium">
-                    <span className="inline-flex items-center gap-1.5">
+                  <th key={os} className="whitespace-nowrap px-1.5 py-1.5 text-right font-medium" title={OS_LABELS_2026[os]}>
+                    <span className="inline-flex items-center gap-1">
                       <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: OS_COLORS_2026[os] }} />
-                      {OS_LABELS_2026[os]}
+                      {os}
                     </span>
                   </th>
                 ))}
-                <th className="py-1.5 pl-3 text-right font-medium">Total</th>
+                <th className="py-1.5 pl-2 text-right font-medium">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -310,17 +310,17 @@ export function Ccm2026MapPanel() {
                 const total = ALL_OS_2026.reduce((sum, os) => sum + (valueFor(academie[degre], os, metric) ?? 0), 0);
                 return (
                   <tr key={name} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
-                    <td className="py-1.5 pr-4 text-slate-700">{name}</td>
+                    <td className="py-1 pr-2 text-slate-700">{name}</td>
                     {ALL_OS_2026.map((os) => {
                       const v = valueFor(academie[degre], os, metric);
                       const present = hasEntry2026(academie[degre], os);
                       return (
-                        <td key={os} className={`px-3 py-1.5 text-right tabular-nums ${v ? "text-slate-700" : "text-slate-300"}`}>
+                        <td key={os} className={`px-1.5 py-1 text-right tabular-nums ${v ? "text-slate-700" : "text-slate-300"}`}>
                           {!present ? "–" : v === null ? "n.c." : v ? (metric === "votes" ? formatVotes2026(v) : v) : "–"}
                         </td>
                       );
                     })}
-                    <td className="py-1.5 pl-3 text-right font-semibold tabular-nums text-slate-800">
+                    <td className="py-1 pl-2 text-right font-semibold tabular-nums text-slate-800">
                       {metric === "votes" ? formatVotes2026(total) : total}
                     </td>
                   </tr>
