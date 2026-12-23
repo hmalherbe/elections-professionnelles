@@ -129,17 +129,40 @@ function DeltaBarChart({
   rows: Array<{ code: string; label: string; color: string; v22: number; v26: number | null }>;
   metric: Metric;
 }) {
-  const known = rows
-    .filter((r) => r.v26 !== null)
-    .map((r) => ({ ...r, delta: (r.v26 as number) - r.v22 }))
-    .filter((r) => r.delta !== 0)
-    .sort((a, b) => b.delta - a.delta);
+  const withKnownDelta = rows.filter((r) => r.v26 !== null).map((r) => ({ ...r, delta: (r.v26 as number) - r.v22 }));
+  const known = withKnownDelta.filter((r) => r.delta !== 0).sort((a, b) => b.delta - a.delta);
   const maxAbs = Math.max(1, ...known.map((r) => Math.abs(r.delta)));
+  // Deux raisons distinctes pour "pas de barre à tracer", à ne pas confondre :
+  // soit aucune organisation n'a de delta connu (voir rows v26 === null — voix
+  // 2026 non communiquées pour TOUTES les académies comparables), soit les
+  // deltas sont connus mais tous nuls (ex. CCMMEP sièges : répartition déjà
+  // identique sur les deux années) — un vrai résultat, pas une absence de donnée.
+  const noDataAtAll = withKnownDelta.length === 0;
 
   return (
     <Card title={title} subtitle={subtitle}>
-      {known.length === 0 ? (
-        <p className="text-sm text-slate-400">Aucun écart (ou données 2026 non communiquées).</p>
+      {noDataAtAll ? (
+        <p className="text-sm text-slate-400">Données 2026 non communiquées.</p>
+      ) : known.length === 0 ? (
+        <>
+          <p className="text-sm text-slate-500">
+            Aucun écart : la répartition est strictement identique sur les deux années.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {withKnownDelta
+              .filter((r) => r.v22 > 0 || (r.v26 ?? 0) > 0)
+              .map((r) => (
+                <li key={r.code} className="flex items-center gap-2 text-xs text-slate-500">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: r.color }} />
+                  <span className="min-w-0 flex-1 truncate" title={r.label}>
+                    {r.label}
+                  </span>
+                  <span className="tabular-nums">{formatMetric(metric, r.v22)}</span>
+                  <span className="text-slate-300">=</span>
+                </li>
+              ))}
+          </ul>
+        </>
       ) : (
         <ul className="space-y-2">
           {known.map((r) => {
