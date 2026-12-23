@@ -388,12 +388,18 @@ export function Ccm2026MapPanel() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <OsDonutCard
+          osCodes={ALL_OS_2026}
+          colors={OS_COLORS_2026}
+          labels={OS_LABELS_2026}
           title={`Répartition des voix — ${degre === "1D" ? "1er degré" : "2nd degré"}`}
           valuesByOs={voteTotalsByOs}
           formatValue={formatVotes2026}
           unitLabel="voix"
         />
         <OsDonutCard
+          osCodes={ALL_OS_2026}
+          colors={OS_COLORS_2026}
+          labels={OS_LABELS_2026}
           title={`Répartition des sièges — ${degre === "1D" ? "1er degré" : "2nd degré"}`}
           valuesByOs={seatTotalsByOs}
           unitLabel="sièges"
@@ -402,12 +408,18 @@ export function Ccm2026MapPanel() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <OsDonutCard
+          osCodes={ALL_OS_2026}
+          colors={OS_COLORS_2026}
+          labels={OS_LABELS_2026}
           title="Répartition des voix — 1er et 2nd degré réunis"
           valuesByOs={voteTotalsByOsCombined}
           formatValue={formatVotes2026}
           unitLabel="voix"
         />
         <OsDonutCard
+          osCodes={ALL_OS_2026}
+          colors={OS_COLORS_2026}
+          labels={OS_LABELS_2026}
           title="Répartition des sièges — 1er et 2nd degré réunis"
           valuesByOs={seatTotalsByOsCombined}
           unitLabel="sièges"
@@ -488,12 +500,18 @@ export function Ccm2026MapPanel() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <OsDonutCard
+          osCodes={ALL_OS_2026}
+          colors={OS_COLORS_2026}
+          labels={OS_LABELS_2026}
           title="Répartition des voix — CCMMEP"
           valuesByOs={Object.fromEntries(CCM_2026_NATIONAL.entries.map((e) => [e.os, e.votes ?? 0]))}
           formatValue={formatVotes2026}
           unitLabel="voix"
         />
         <OsDonutCard
+          osCodes={ALL_OS_2026}
+          colors={OS_COLORS_2026}
+          labels={OS_LABELS_2026}
           title="Répartition des sièges — CCMMEP"
           valuesByOs={Object.fromEntries(CCM_2026_NATIONAL.entries.map((e) => [e.os, e.sieges]))}
           unitLabel="sièges"

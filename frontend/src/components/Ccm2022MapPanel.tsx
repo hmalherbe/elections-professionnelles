@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { OS_COLORS, OS_LABELS, TABLE_OS, formatVotes, leaderInfo, siegesFor, votesFor } from "../lib/ccm2022";
 import { mergePolygonPaths } from "../lib/mergePolygons";
 import { Card } from "./Card";
+import { OsDonutCard } from "./OsDonutCard";
 
 type Scrutin = "1D" | "2D";
 type Vue = "academie" | "departement" | "spelc";
@@ -160,6 +161,49 @@ export function Ccm2022MapPanel() {
     for (const os of TABLE_OS) totals[os] = tableRows.reduce((sum, r) => sum + valueFor(r.entries, os), 0);
     return totals;
   }, [tableRows, valueFor]);
+
+  // Totaux pour les 4 anneaux plus bas (demande du 2026-12-23) — académie
+  // par académie uniquement (métropole + outre-mer), jamais département ou
+  // Spelc : ces 2 autres vues du tableau ci-dessus listent plusieurs lignes
+  // pointant vers les MÊMES entrées d'académie (voir entriesForAcademie),
+  // sommer tableRows dans ces vues compterait donc une académie plusieurs
+  // fois. Indépendants du bouton Voix/Sièges (qui n'affecte que le tableau).
+  const academieRows = useMemo(() => {
+    const metropole = Object.entries(data.academies).map(([name, info]) => ({ name, entries: info[scrutin] }));
+    const domTom = Object.entries(overseas).map(([name, entries]) => ({ name, entries }));
+    return [...metropole, ...domTom];
+  }, [data, overseas, scrutin]);
+
+  function totalsByOs(m: Metric): Record<string, number> {
+    const valueForM = m === "votes" ? votesFor : siegesFor;
+    const result: Record<string, number> = {};
+    for (const os of TABLE_OS) result[os] = academieRows.reduce((sum, r) => sum + valueForM(r.entries, os), 0);
+    return result;
+  }
+  const voteTotalsByOs = totalsByOs("votes");
+  const seatTotalsByOs = totalsByOs("sieges");
+
+  // 1er et 2nd degré réunis : somme des 2 scrutins, peu importe le bouton
+  // "1er degré/2nd degré" au-dessus.
+  function combinedTotalsByOs(m: Metric): Record<string, number> {
+    const valueForM = m === "votes" ? votesFor : siegesFor;
+    const result: Record<string, number> = {};
+    for (const os of TABLE_OS) {
+      let total = 0;
+      for (const info of Object.values(data.academies)) {
+        total += valueForM(info["1D"], os) + valueForM(info["2D"], os);
+      }
+      for (const degre of ["1D", "2D"] as const) {
+        for (const entries of Object.values(data.overseas[degre])) {
+          total += valueForM(entries, os);
+        }
+      }
+      result[os] = total;
+    }
+    return result;
+  }
+  const voteTotalsByOsCombined = combinedTotalsByOs("votes");
+  const seatTotalsByOsCombined = combinedTotalsByOs("sieges");
 
   async function handleExport() {
     setExporting(true);
@@ -490,6 +534,46 @@ export function Ccm2022MapPanel() {
           </table>
         </div>
       </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <OsDonutCard
+          osCodes={TABLE_OS}
+          colors={OS_COLORS}
+          labels={OS_LABELS}
+          title={`Répartition des voix — ${scrutin === "1D" ? "1er degré" : "2nd degré"}`}
+          valuesByOs={voteTotalsByOs}
+          formatValue={formatVotes}
+          unitLabel="voix"
+        />
+        <OsDonutCard
+          osCodes={TABLE_OS}
+          colors={OS_COLORS}
+          labels={OS_LABELS}
+          title={`Répartition des sièges — ${scrutin === "1D" ? "1er degré" : "2nd degré"}`}
+          valuesByOs={seatTotalsByOs}
+          unitLabel="sièges"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <OsDonutCard
+          osCodes={TABLE_OS}
+          colors={OS_COLORS}
+          labels={OS_LABELS}
+          title="Répartition des voix — 1er et 2nd degré réunis"
+          valuesByOs={voteTotalsByOsCombined}
+          formatValue={formatVotes}
+          unitLabel="voix"
+        />
+        <OsDonutCard
+          osCodes={TABLE_OS}
+          colors={OS_COLORS}
+          labels={OS_LABELS}
+          title="Répartition des sièges — 1er et 2nd degré réunis"
+          valuesByOs={seatTotalsByOsCombined}
+          unitLabel="sièges"
+        />
+      </div>
 
       <Card title="Outre-mer" subtitle="Académies ultramarines, non représentées sur la carte de métropole ci-dessus.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

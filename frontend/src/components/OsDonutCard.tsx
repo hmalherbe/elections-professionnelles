@@ -1,14 +1,22 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card } from "./Card";
-import { ALL_OS_2026, OS_COLORS_2026, OS_LABELS_2026 } from "../lib/ccm2026";
 
 export function OsDonutCard({
   title,
+  osCodes,
+  colors,
+  labels,
   valuesByOs,
   formatValue = (n: number) => n.toLocaleString("fr-FR"),
   unitLabel,
 }: {
   title: string;
+  /** Univers des codes d'organisation à considérer (ex. ALL_OS_2026, TABLE_OS). */
+  osCodes: readonly string[];
+  /** Couleur par code OS (ex. OS_COLORS_2026, OS_COLORS). */
+  colors: Record<string, string>;
+  /** Libellé complet par code OS (ex. OS_LABELS_2026, OS_LABELS). */
+  labels: Record<string, string>;
   /** Total par organisation (clé = code OS, ex. "CFDT"). */
   valuesByOs: Record<string, number>;
   formatValue?: (n: number) => string;
@@ -16,13 +24,14 @@ export function OsDonutCard({
   unitLabel: string;
 }) {
   // Triées par ordre décroissant (plus grosse part en premier), légende et
-  // parts du donut dans le même ordre — l'ordre dépendant des valeurs
-  // (donc des données), deux parts de teintes proches (voir OS_COLORS_2026,
-  // 3 teintes à faible chroma) peuvent s'y retrouver voisines : la légende
-  // par nom et le liseré blanc entre chaque part (voir Cell plus bas)
-  // servent d'encodage secondaire (skill dataviz) pour rester lisible même
-  // dans ce cas.
-  const data = ALL_OS_2026.map((os) => ({ os, name: OS_LABELS_2026[os] ?? os, value: valuesByOs[os] ?? 0 }))
+  // parts du donut dans le même ordre — l'ordre dépendant des valeurs (donc
+  // des données), deux parts de teintes proches peuvent s'y retrouver
+  // voisines (les palettes OS_COLORS* partagées avec le reste de l'appli
+  // comptent des teintes à faible chroma) : la légende par nom et le liseré
+  // blanc entre chaque part (voir Cell plus bas) servent d'encodage
+  // secondaire (skill dataviz) pour rester lisible même dans ce cas.
+  const data = osCodes
+    .map((os) => ({ os, name: labels[os] ?? os, value: valuesByOs[os] ?? 0 }))
     .filter((d) => d.value > 0)
     .sort((a, b) => b.value - a.value);
   const total = data.reduce((sum, d) => sum + d.value, 0);
@@ -46,7 +55,7 @@ export function OsDonutCard({
                   isAnimationActive={false}
                 >
                   {data.map((d) => (
-                    <Cell key={d.os} fill={OS_COLORS_2026[d.os]} stroke="#fff" strokeWidth={2} />
+                    <Cell key={d.os} fill={colors[d.os]} stroke="#fff" strokeWidth={2} />
                   ))}
                 </Pie>
                 <Tooltip
@@ -61,7 +70,7 @@ export function OsDonutCard({
           <ul className="w-full min-w-0 flex-1 space-y-1">
             {data.map((d) => (
               <li key={d.os} className="flex items-center gap-2 text-xs text-slate-600">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: OS_COLORS_2026[d.os] }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors[d.os] }} />
                 <span className="truncate">{d.name}</span>
                 <span className="ml-auto shrink-0 tabular-nums text-slate-500">
                   {formatValue(d.value)} · {total ? ((d.value / total) * 100).toFixed(1) : "0"} %
