@@ -16,6 +16,7 @@ import {
 } from "../lib/ccm2026";
 import { api } from "../lib/api";
 import { Card } from "./Card";
+import { OsDonutCard } from "./OsDonutCard";
 
 type Degre = "1D" | "2D";
 type Metric = "votes" | "sieges";
@@ -85,6 +86,19 @@ export function Ccm2026MapPanel() {
     (sum, { academie }) => sum + ALL_OS_2026.reduce((s, os) => s + (valueFor(academie[degre], os, metric) ?? 0), 0),
     0
   );
+
+  // Totaux par organisation pour les 2 camemberts ci-dessous — indépendants
+  // du bouton Voix/Sièges du tableau (qui n'affecte que le tableau), les 2
+  // métriques sont montrées côte à côte.
+  function totalsByOs(m: Metric): Record<string, number> {
+    const result: Record<string, number> = {};
+    for (const os of ALL_OS_2026) {
+      result[os] = allAcademieEntries.reduce((sum, { academie }) => sum + (valueFor(academie[degre], os, m) ?? 0), 0);
+    }
+    return result;
+  }
+  const voteTotalsByOs = totalsByOs("votes");
+  const seatTotalsByOs = totalsByOs("sieges");
 
   return (
     <div className="space-y-4">
@@ -355,6 +369,20 @@ export function Ccm2026MapPanel() {
           </table>
         </div>
       </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <OsDonutCard
+          title={`Répartition des voix — ${degre === "1D" ? "1er degré" : "2nd degré"}`}
+          valuesByOs={voteTotalsByOs}
+          formatValue={formatVotes2026}
+          unitLabel="voix"
+        />
+        <OsDonutCard
+          title={`Répartition des sièges — ${degre === "1D" ? "1er degré" : "2nd degré"}`}
+          valuesByOs={seatTotalsByOs}
+          unitLabel="sièges"
+        />
+      </div>
 
       <Card title="Outre-mer" subtitle="Académies ultramarines, non représentées sur la carte de métropole ci-dessus.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
