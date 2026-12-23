@@ -46,6 +46,7 @@ export function Ccm2026MapPanel() {
     academie: CCM_2026_ACADEMIES[name],
   }));
   const overseasEntries = Object.entries(CCM_2026_ACADEMIES).filter(([name]) => !CCM_2022_ACADEMIE_MAP.academies[name]);
+  const allAcademieEntries = [...metroEntries, ...overseasEntries.map(([name, academie]) => ({ name, academie }))];
 
   const mapShapes: MapShape[] = useMemo(
     () =>
@@ -79,6 +80,11 @@ export function Ccm2026MapPanel() {
       setExporting(false);
     }
   }
+
+  const grandTotal = allAcademieEntries.reduce(
+    (sum, { academie }) => sum + ALL_OS_2026.reduce((s, os) => s + (valueFor(academie[degre], os, metric) ?? 0), 0),
+    0
+  );
 
   return (
     <div className="space-y-4">
@@ -306,7 +312,7 @@ export function Ccm2026MapPanel() {
               </tr>
             </thead>
             <tbody>
-              {[...metroEntries, ...overseasEntries.map(([name, academie]) => ({ name, academie }))].map(({ name, academie }) => {
+              {allAcademieEntries.map(({ name, academie }) => {
                 const total = ALL_OS_2026.reduce((sum, os) => sum + (valueFor(academie[degre], os, metric) ?? 0), 0);
                 return (
                   <tr key={name} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
@@ -327,6 +333,25 @@ export function Ccm2026MapPanel() {
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 font-semibold text-slate-800">
+                <td className="py-1.5 pr-2">Total</td>
+                {ALL_OS_2026.map((os) => {
+                  const colTotal = allAcademieEntries.reduce(
+                    (sum, { academie }) => sum + (valueFor(academie[degre], os, metric) ?? 0),
+                    0
+                  );
+                  return (
+                    <td key={os} className="px-1.5 py-1.5 text-right tabular-nums">
+                      {colTotal ? (metric === "votes" ? formatVotes2026(colTotal) : colTotal) : "–"}
+                    </td>
+                  );
+                })}
+                <td className="py-1.5 pl-2 text-right tabular-nums">
+                  {metric === "votes" ? formatVotes2026(grandTotal) : grandTotal}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </Card>
