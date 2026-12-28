@@ -3,6 +3,7 @@ import { CCM_2026_ACADEMIES } from "../data/ccm2026Results";
 import { ALL_OS_2026, OS_COLORS_2026, OS_LABELS_2026, PROVENANCE_LABELS, formatVotes2026 } from "../lib/ccm2026";
 import { api } from "../lib/api";
 import { Card } from "./Card";
+import { OsDonutCard } from "./OsDonutCard";
 
 type Degre = "1D" | "2D";
 
@@ -121,6 +122,35 @@ export function Ccm2026ResultsTab({ mode, value }: Props) {
               </tfoot>
             </table>
           </Card>
+        );
+      })}
+
+      {academieNames.map((name) => {
+        const academie = CCM_2026_ACADEMIES[name];
+        if (!academie) return null;
+        const entries = academie[degre];
+        if (!entries.some((e) => e.sieges > 0 || (e.votes ?? 0) > 0)) return null;
+        const titleSuffix = academieNames.length > 1 ? ` — ${name}` : "";
+        return (
+          <div key={name} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <OsDonutCard
+              osCodes={ALL_OS_2026}
+              colors={OS_COLORS_2026}
+              labels={OS_LABELS_2026}
+              title={`Répartition des voix${titleSuffix}`}
+              valuesByOs={Object.fromEntries(entries.map((e) => [e.os, e.votes ?? 0]))}
+              formatValue={formatVotes2026}
+              unitLabel="voix"
+            />
+            <OsDonutCard
+              osCodes={ALL_OS_2026}
+              colors={OS_COLORS_2026}
+              labels={OS_LABELS_2026}
+              title={`Répartition des sièges${titleSuffix}`}
+              valuesByOs={Object.fromEntries(entries.map((e) => [e.os, e.sieges]))}
+              unitLabel="sièges"
+            />
+          </div>
         );
       })}
       <p className="text-xs text-slate-400">
