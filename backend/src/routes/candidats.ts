@@ -128,6 +128,51 @@ router.delete("/:id", (req, res) => {
 });
 
 /**
+ * Intervertit le rang d'un candidat avec celui de son voisin immédiat dans
+ * l'ordre d'affichage (direction "up"/"down"), au sein du même (spelc,
+ * scrutin) — jamais par valeur de rang exacte, pour rester correct même si
+ * la numérotation a des trous ou des doublons (rang n'est pas contraint en
+ * base, voir db/index.ts). Sans effet (ok: false) si déjà en tête/fin de
+ * liste. Réservé à l'admin Spelc propriétaire des deux candidats.
+ */
+router.post("/:id/move", requireRole("admin_spelc"), (req, res) => {
+  const user = req.user!;
+  const direction = req.body?.direction;
+  if (direction !== "up" && direction !== "down") {
+    res.status(400).json({ error: "Direction invalide (up/down)." });
+    return;
+  }
+  const existing = db.prepare("SELECT spelc, scrutin, rang FROM candidats WHERE id = ?").get(req.params.id) as
+    | { spelc: string; scrutin: string; rang: number }
+    | undefined;
+  if (!existing) {
+    res.status(404).json({ error: "Candidat introuvable." });
+    return;
+  }
+  if (user.spelc !== existing.spelc) {
+    res.status(403).json({ error: "Accès non autorisé à ce candidat." });
+    return;
+  }
+  const neighbor =
+    direction === "up"
+      ? (db
+          .prepare("SELECT id, rang FROM candidats WHERE spelc = ? AND scrutin = ? AND rang < ? ORDER BY rang DESC LIMIT 1")
+          .get(existing.spelc, existing.scrutin, existing.rang) as { id: number; rang: number } | undefined)
+      : (db
+          .prepare("SELECT id, rang FROM candidats WHERE spelc = ? AND scrutin = ? AND rang > ? ORDER BY rang ASC LIMIT 1")
+          .get(existing.spelc, existing.scrutin, existing.rang) as { id: number; rang: number } | undefined);
+  if (!neighbor) {
+    res.json({ ok: false, message: direction === "up" ? "Déjà en tête de liste." : "Déjà en fin de liste." });
+    return;
+  }
+  db.transaction(() => {
+    db.prepare("UPDATE candidats SET rang = ? WHERE id = ?").run(neighbor.rang, req.params.id);
+    db.prepare("UPDATE candidats SET rang = ? WHERE id = ?").run(existing.rang, neighbor.id);
+  })();
+  res.json({ ok: true });
+});
+
+/**
  * Import de la liste complète d'un scrutin (CSV/Excel), en plus de la
  * saisie manuelle — colonnes attendues : Rang, Civilité, Nom, Prénom, Corps
  * (voir le commentaire en tête de fichier pour la source de ce format).

@@ -414,6 +414,11 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
     refresh();
   }
 
+  async function moveCandidat(id: number, direction: "up" | "down") {
+    await api.post(`/candidats/${id}/move`, { direction });
+    refresh();
+  }
+
   async function exportList() {
     setExporting(true);
     try {
@@ -604,7 +609,7 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows.map((r, i) => (
               <tr key={r.id} className="border-b border-slate-100">
                 <td className="py-1.5 pr-4">{r.rang}</td>
                 <td className="px-4 py-1.5 text-slate-500">{r.civilite ?? "—"}</td>
@@ -612,10 +617,30 @@ function CandidatsView({ spelcs }: { spelcs: string[] }) {
                 <td className="px-4 py-1.5">{r.prenom}</td>
                 <td className="px-4 py-1.5 text-slate-500">{r.corps ?? "—"}</td>
                 {!isAdminGeneral && (
-                  <td className="px-4 py-1.5 text-right">
-                    <button type="button" onClick={() => removeCandidat(r.id)} className="text-xs text-red-600 hover:underline">
-                      Supprimer
-                    </button>
+                  <td className="px-4 py-1.5">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => moveCandidat(r.id, "up")}
+                        title="Permuter le rang avec le candidat précédent"
+                        className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === rows.length - 1}
+                        onClick={() => moveCandidat(r.id, "down")}
+                        title="Permuter le rang avec le candidat suivant"
+                        className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button type="button" onClick={() => removeCandidat(r.id)} className="text-xs text-red-600 hover:underline">
+                        Supprimer
+                      </button>
+                    </div>
                   </td>
                 )}
               </tr>
