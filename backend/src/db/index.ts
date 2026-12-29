@@ -322,6 +322,69 @@ export function migrate(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_candidats_spelc_scrutin ON candidats(spelc, scrutin);
 
+    -- Référentiel des disciplines d'enseignement et fonctions des
+    -- personnels des Ogec, éditable (ajout/renommage/suppression) par
+    -- l'admin général depuis l'onglet Paramètres — voir routes/disciplines.ts.
+    -- Utilisé par le formulaire "Compléments carrière" (sélection multiple).
+    CREATE TABLE IF NOT EXISTS ref_disciplines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Compléments de carrière d'un adhérent (échelon, indice, ancienneté,
+    -- disciplines, notes, mouvement...) — voir routes/adherentCarriere.ts.
+    -- Clé = (spelc, nom_norm, prenom_norm), JAMAIS adherent_id : un import
+    -- d'adhérents (routes/adherents.ts) DELETE puis réinsère entièrement la
+    -- liste d'un (spelc, catégorie) à chaque fois, donc adherent_id n'est pas
+    -- stable d'un import à l'autre — une FK sur adherent_id perdrait toute
+    -- la carrière saisie au prochain réimport. Le nom normalisé est la même
+    -- clé de rapprochement déjà utilisée ailleurs dans l'appli (émargements,
+    -- lib/normalize.ts) : stable tant que le nom ne change pas d'un import
+    -- à l'autre, mais pas de FK formelle vers adherents (la ligne peut donc
+    -- survivre même si l'adhérent est temporairement absent d'un import).
+    -- Champs texte libres pour échelle/grade/strate/type d'accès au grade,
+    -- faute de grille de référence transmise à ce jour (voir routes/).
+    CREATE TABLE IF NOT EXISTS adherent_carriere (
+      spelc TEXT NOT NULL,
+      nom_norm TEXT NOT NULL,
+      prenom_norm TEXT NOT NULL,
+      echelle TEXT,
+      grade TEXT,
+      strate TEXT,
+      indice_coefficient TEXT,
+      derniere_promotion TEXT,
+      report TEXT,
+      anciennete_a_ajouter TEXT,
+      taux_travail TEXT,
+      genre_cas_carriere TEXT,
+      decharge_syndicale TEXT,
+      note_pedagogique TEXT,
+      date_derniere_inspection TEXT,
+      note_administrative TEXT,
+      type_acces_grade TEXT,
+      annee_acces_grade TEXT,
+      mouvement TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (spelc, nom_norm, prenom_norm)
+    );
+
+    CREATE TABLE IF NOT EXISTS adherent_carriere_disciplines (
+      spelc TEXT NOT NULL,
+      nom_norm TEXT NOT NULL,
+      prenom_norm TEXT NOT NULL,
+      discipline_id INTEGER NOT NULL REFERENCES ref_disciplines(id) ON DELETE CASCADE,
+      PRIMARY KEY (spelc, nom_norm, prenom_norm, discipline_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS adherent_carriere_rentrees (
+      spelc TEXT NOT NULL,
+      nom_norm TEXT NOT NULL,
+      prenom_norm TEXT NOT NULL,
+      annee INTEGER NOT NULL,
+      PRIMARY KEY (spelc, nom_norm, prenom_norm, annee)
+    );
+
     -- Centre de messagerie : remplace l'ancien onglet "Communication"
     -- (tables communications/communication_targets, supprimées par
     -- dropCommunicationsTables ci-dessous) par une messagerie bidirectionnelle

@@ -248,7 +248,143 @@ function ParametresPanel() {
       <ReinitialiserRelancesPanel />
       <ReinitialiserPanel />
       <DisponibiliteSitePanel />
+      <DisciplinesPanel />
     </div>
+  );
+}
+
+/**
+ * Référentiel des disciplines d'enseignement et fonctions des personnels
+ * des Ogec (voir backend/src/routes/disciplines.ts) — utilisé par le
+ * formulaire "Compléments carrière" de chaque adhérent (sélection
+ * multiple, components/CarriereModal.tsx). Ajout/renommage/suppression
+ * réservés à l'admin général ; la liste elle-même est aussi lue par
+ * l'admin Spelc (lecture seule depuis cette page-ci, qui lui est propre).
+ */
+function DisciplinesPanel() {
+  const [disciplines, setDisciplines] = useState<{ id: number; name: string }[]>([]);
+  const [filter, setFilter] = useState("");
+  const [newName, setNewName] = useState("");
+  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  function refresh() {
+    api.get<{ disciplines: { id: number; name: string }[] }>("/disciplines").then((r) => setDisciplines(r.disciplines));
+  }
+  useEffect(refresh, []);
+
+  async function addDiscipline(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setMessage(null);
+    try {
+      await api.post("/disciplines", { name: newName.trim() });
+      setNewName("");
+      refresh();
+    } catch (err) {
+      setMessage((err as Error).message);
+    }
+  }
+
+  async function saveRename() {
+    if (!editing) return;
+    setMessage(null);
+    try {
+      await api.put(`/disciplines/${editing.id}`, { name: editing.name.trim() });
+      setEditing(null);
+      refresh();
+    } catch (err) {
+      setMessage((err as Error).message);
+    }
+  }
+
+  async function removeDiscipline(id: number, name: string) {
+    if (!confirm(`Supprimer la discipline « ${name} » ? Elle sera retirée des fiches "Compléments carrière" qui l'utilisaient.`)) return;
+    await api.delete(`/disciplines/${id}`);
+    refresh();
+  }
+
+  const filtered = disciplines.filter((d) => d.name.toLowerCase().includes(filter.toLowerCase()));
+
+  return (
+    <Card
+      title="Disciplines et fonctions (Ogec)"
+      subtitle={`${disciplines.length} discipline(s)/fonction(s) référencée(s) — utilisées dans le formulaire "Compléments carrière" de chaque adhérent.`}
+    >
+      <form onSubmit={addDiscipline} className="mb-3 flex gap-2">
+        <input
+          placeholder="Nouvelle discipline ou fonction"
+          className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+        />
+        <button className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">Ajouter</button>
+      </form>
+      <input
+        placeholder="Filtrer la liste…"
+        className="mb-2 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+      {message && <p className="mb-2 text-sm text-red-600">{message}</p>}
+      <div className="max-h-80 overflow-auto rounded-md border border-slate-200">
+        <table className="w-full text-sm">
+          <tbody>
+            {filtered.map((d) => (
+              <tr key={d.id} className="border-b border-slate-100 last:border-0">
+                <td className="py-1.5 pl-3 pr-2">
+                  {editing?.id === d.id ? (
+                    <input
+                      autoFocus
+                      className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
+                      value={editing.name}
+                      onChange={(e) => setEditing({ id: d.id, name: e.target.value })}
+                      onKeyDown={(e) => e.key === "Enter" && saveRename()}
+                    />
+                  ) : (
+                    d.name
+                  )}
+                </td>
+                <td className="w-32 py-1.5 pr-3 text-right">
+                  {editing?.id === d.id ? (
+                    <>
+                      <button type="button" onClick={saveRename} className="text-xs text-emerald-600 hover:underline">
+                        Valider
+                      </button>{" "}
+                      <button type="button" onClick={() => setEditing(null)} className="text-xs text-slate-500 hover:underline">
+                        Annuler
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ id: d.id, name: d.name })}
+                        className="text-xs text-blue-700 hover:underline"
+                      >
+                        Renommer
+                      </button>{" "}
+                      <button
+                        type="button"
+                        onClick={() => removeDiscipline(d.id, d.name)}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Supprimer
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td className="py-4 text-center text-sm text-slate-400">Aucune discipline trouvée.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 

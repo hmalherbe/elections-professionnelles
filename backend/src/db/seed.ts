@@ -58,6 +58,27 @@ async function main(): Promise<void> {
     console.log("Référentiel scrutins académiques déjà présent, pas de rechargement.");
   }
 
+  // Référentiel des disciplines/fonctions (formulaire "Compléments carrière"),
+  // éditable ensuite depuis l'onglet Paramètres (voir routes/disciplines.ts) :
+  // même principe que les 2 référentiels ci-dessus, chargé seulement si la
+  // table est encore vide pour ne jamais écraser les ajouts/suppressions
+  // faits depuis l'UI à un déploiement suivant.
+  const disciplinesCount = (db.prepare("SELECT COUNT(*) AS c FROM ref_disciplines").get() as { c: number }).c;
+  if (disciplinesCount === 0) {
+    const disciplinesFile = path.join(seedDir, "disciplines.json");
+    if (fs.existsSync(disciplinesFile)) {
+      const names = JSON.parse(fs.readFileSync(disciplinesFile, "utf-8")) as string[];
+      const insert = db.prepare("INSERT OR IGNORE INTO ref_disciplines (name) VALUES (?)");
+      const insertAll = db.transaction((rows: string[]) => {
+        for (const name of rows) insert.run(name);
+      });
+      insertAll(names);
+      console.log(`Référentiel disciplines chargé (première installation) : ${names.length} discipline(s).`);
+    }
+  } else {
+    console.log("Référentiel disciplines déjà présent, pas de rechargement.");
+  }
+
   console.log("Seed terminé.");
 }
 

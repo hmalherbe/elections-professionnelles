@@ -22,6 +22,8 @@ import statsRoutes from "./routes/stats.js";
 import brevoRoutes from "./routes/brevo.js";
 import documentsRoutes from "./routes/documents.js";
 import candidatsRoutes from "./routes/candidats.js";
+import disciplinesRoutes from "./routes/disciplines.js";
+import adherentCarriereRoutes from "./routes/adherentCarriere.js";
 import messagesRoutes from "./routes/messages.js";
 import unsubscribeRoutes from "./routes/unsubscribe.js";
 import { APP_MODE } from "./lib/appMode.js";
@@ -106,6 +108,8 @@ app.use("/api/stats", statsRoutes);
 app.use("/api/brevo", brevoRoutes);
 app.use("/api/documents", documentsRoutes);
 app.use("/api/candidats", candidatsRoutes);
+app.use("/api/disciplines", disciplinesRoutes);
+app.use("/api/adherent-carriere", adherentCarriereRoutes);
 app.use("/api/messages", messagesRoutes);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

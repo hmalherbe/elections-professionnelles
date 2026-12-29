@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CamembertCard } from "../components/CamembertCard";
 import { CATEGORICAL } from "../lib/colors";
@@ -9,7 +9,9 @@ import { CourbeCard } from "../components/CourbeCard";
 import { DocumentCenter } from "../components/DocumentCenter";
 import { EtablissementsTab } from "../components/EtablissementsTab";
 import { FileUploadCard } from "../components/FileUploadCard";
+import { CarriereModal } from "../components/CarriereModal";
 import { MessagerieCenter } from "../components/MessagerieCenter";
+import { Modal } from "../components/Modal";
 import { ScopeToggle } from "../components/ScopeToggle";
 import { ScrutinsTab } from "../components/ScrutinsTab";
 import { SocialLinksEditor } from "../components/SocialLinksEditor";
@@ -168,6 +170,7 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
   const [error, setError] = useState<string | null>(null);
   const [filtre, setFiltre] = useState<"all" | AdherentCategorie>("all");
   const [responsableFiltre, setResponsableFiltre] = useState<string>("");
+  const [carriereOuvert, setCarriereOuvert] = useState<{ nom: string; prenom: string } | null>(null);
 
   function refresh() {
     setError(null);
@@ -260,6 +263,7 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
                 <th className="px-4 py-2">Mobile</th>
                 <th className="px-4 py-2">Catégorie</th>
                 <th className="px-4 py-2">Responsable</th>
+                <th className="px-4 py-2"></th>
               </tr>
             </thead>
             <tbody>
@@ -280,6 +284,15 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
                     </span>
                   </td>
                   <td className="px-4 py-1.5 text-slate-500">{a.responsable ?? "—"}</td>
+                  <td className="px-4 py-1.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setCarriereOuvert({ nom: a.nom, prenom: a.prenom })}
+                      className="text-xs text-blue-700 hover:underline"
+                    >
+                      Carrière
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -288,6 +301,14 @@ function AdherentsPanel({ spelc }: { spelc: string }) {
       </Card>
       <FuzzyMatchQueuePanel spelc={spelc} />
       <UnmatchedAdherentsPanel spelc={spelc} />
+      {carriereOuvert && (
+        <CarriereModal
+          spelc={spelc}
+          nom={carriereOuvert.nom}
+          prenom={carriereOuvert.prenom}
+          onClose={() => setCarriereOuvert(null)}
+        />
+      )}
     </div>
   );
 }
@@ -611,41 +632,9 @@ export function findMailCredits(plan: BrevoPlanEntry[] | null): number | null {
   return plan?.find((p) => !p.type.toLowerCase().includes("sms"))?.credits ?? null;
 }
 
-/**
- * Popup générique (fond semi-transparent, fermeture au clic dehors ou sur ✕)
- * — aperçu mail/SMS ci-dessous. `wide` pour l'aperçu mail : le corps du mail
- * (wrapEmailHtml) est volontairement en largeur FIXE de 600px (table HTML,
- * pas de CSS responsive — les clients mail comme Outlook l'ignorent), donc
- * la popup doit être assez large pour l'afficher sans ascenseur horizontal.
- */
-function Modal({
-  title,
-  onClose,
-  children,
-  wide = false,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4" onClick={onClose}>
-      <div
-        className={`max-h-[85vh] w-full overflow-auto rounded-lg bg-white p-6 shadow-lg ${wide ? "max-w-2xl" : "max-w-lg"}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <button type="button" className="text-slate-400 hover:text-slate-600" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
+// Modal générique (fond semi-transparent, fermeture au clic dehors ou sur ✕)
+// déplacé dans components/Modal.tsx (réutilisé par CarriereModal.tsx) — voir
+// ce fichier pour le commentaire sur `wide` (aperçu mail en largeur fixe).
 
 export function BrevoPanel({ spelc, relanceOnly = false }: { spelc: string; relanceOnly?: boolean }) {
   const [emailTemplate, setEmailTemplate] = useState({ subject: "", body: "" });
